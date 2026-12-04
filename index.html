@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>メタネーション解析ツール</title>
+<script src="lib/exceljs.min.js"></script>
+<style>
+/* VOICE: 研究室の計算ノート。静かで精密、数値と式が主役
+   IDEA: 実験ノートの3つの計算欄を1冊に綴じたもの
+   PICTURE: 各タブの主役は実測と平衡を重ねたグラフ
+   COLOUR and TYPE: プラム黒の地、白、ローズ、ダスク、ティール。Times New Roman + MS Pゴシック
+   LAYOUT: 上部に固定のタブ、下に選んだ解析画面 */
+
+:root{color-scheme:light;--bg:#ffffff;--panel:#f4f4f4;--ink:#111111;--mute:#555555;--line:#d2d2d2;--c1:#111111;--c2:#8a8a8a;--c3:#333333;--warn:#c62828}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Times New Roman","MS PGothic","ＭＳ Ｐゴシック",serif;overflow-x:clip}
+.band{padding:clamp(16px,2.6vw,32px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0 0 6px;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px}
+.sub,.k{color:var(--mute)}.k{font-size:14px}
+.panel{background:var(--panel);border-radius:12px;padding:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:14px;color:var(--mute)}
+input,textarea,select{width:100%;margin-top:4px;font:16px "Times New Roman","MS PGothic",serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+textarea{min-height:110px}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--c1);outline-offset:1px}
+.derived{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;font-size:15px}
+.derived b{color:var(--c3);font-weight:400;white-space:nowrap}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.btn,.seg button{font:15px "Times New Roman","MS PGothic",serif;background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:42px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.pri{background:var(--c1);color:#ffffff;border-color:var(--c1)}
+.btn:disabled{opacity:.5}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+td,th{padding:3px 5px;text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:400;font-size:14px;border-bottom:1px solid var(--line)}
+td input{min-height:34px;margin:0;padding:3px 6px;text-align:right;width:76px}
+tbody.grp{border-top:2px solid var(--line)}
+td.temp{font-size:20px;text-align:left;vertical-align:top;padding-top:8px;color:var(--c3)}
+tr.avg td{background:#e9e9e9;padding:6px 5px;font-weight:700}
+tr.avg td.hi{font-size:17px}
+td.bad{color:var(--warn)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;min-height:360px;background:var(--panel);border-radius:12px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:6px}
+.legend i.ln{height:3px;border-radius:0;width:20px;vertical-align:middle}
+.formula p{margin:6px 0}
+.formula .eq{font-size:17px;padding:6px 0 6px 12px;border-left:2px solid var(--c2)}
+.msg{color:var(--warn);font-size:14px;min-height:1.2em;margin:6px 0 0}
+details summary{cursor:pointer;color:var(--c3);min-height:32px}
+a{color:var(--c3)}
+
+/* 共通の枠 */
+.app-top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.app-bar{max-width:1240px;margin:0 auto;padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.app-name{font-size:19px;font-weight:700;margin-right:auto;display:flex;align-items:center;gap:10px}
+.app-name svg{width:28px;height:28px;flex:none}
+.app-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.app-tabs a{color:var(--mute);text-decoration:none;padding:8px 14px;border-radius:8px;min-height:40px;display:inline-flex;align-items:center;font-size:15px}
+.app-tabs a[aria-current=page]{background:var(--panel);color:var(--ink);box-shadow:inset 0 -2px 0 var(--c1)}
+.app-tabs a:focus-visible{outline:2px solid var(--c1)}
+#install{display:none}
+.seg[hidden]{display:none}
+.opts{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:12px}.opts .seg{margin:0}
+td.conv{font-size:12px;line-height:1.4;color:var(--mute);white-space:normal;min-width:205px;max-width:240px;text-align:left}
+.calgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:20px}
+table.cal{margin:12px 0}table.cal td,table.cal th{padding:4px 6px;border-bottom:1px solid var(--line)}table.cal td:first-child,table.cal th:first-child{text-align:left}
+table.cal input{width:100%;min-width:110px;text-align:right;min-height:38px;margin:0}
+details.band>summary,details.notes>summary{cursor:pointer;font-size:18px;font-weight:700;color:var(--ink);min-height:36px}
+.formula .eq{border-left-color:#999}
+.grid,#p-eq .ctrl{align-items:end}
+.two{align-items:start}
+.pane[hidden]{display:none}
+.pane h1{font-size:clamp(24px,3vw,34px)}
+/* 耐久試験 */
+td.tm{font-size:18px;text-align:left;vertical-align:top;padding-top:6px;color:var(--c3)}
+td.hi{color:var(--c1)}
+.big{font-size:clamp(40px,5vw,54px);line-height:1.05;color:var(--c1);white-space:nowrap}
+.sum td{border-bottom:1px solid var(--line);padding:6px 4px}
+.sum td:first-child{text-align:left;color:var(--mute)}
+#p-du .fig{min-height:380px}
+/* 平衡計算 */
+#p-eq .sub{margin:0 0 20px}
+#p-eq .ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;background:var(--panel);padding:16px;border-radius:12px}
+#p-eq .main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:20px}
+@media(max-width:860px){#p-eq .main{grid-template-columns:minmax(0,1fr)}}
+#p-eq .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#p-eq .tabs button{font:15px "Times New Roman","MS PGothic",serif;background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+#p-eq .tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#p-eq .fig{min-height:400px}
+#p-eq .fig>svg{cursor:crosshair}
+#p-eq .legend i{width:18px;height:3px;border-radius:0;vertical-align:middle}
+#p-eq aside{background:var(--panel);border-radius:12px;padding:18px}
+#p-eq .big{font-size:clamp(36px,5vw,52px)}
+#p-eq table{margin-top:10px}
+#p-eq td,#p-eq th{padding:5px 4px;border-bottom:1px solid var(--line)}
+#p-eq td:first-child,#p-eq th:first-child{text-align:left}
+#p-eq .notes{color:var(--mute);font-size:14px}
+#p-eq .notes h2{color:var(--ink);font-size:20px;margin:0 0 8px}
+#p-eq .notes li{margin-bottom:4px}
+#p-eq .warn{color:var(--c1);font-size:14px;min-height:1em}
+#p-eq .rechead{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+#eq-rt td button{background:none;border:0;color:var(--mute);cursor:pointer;font-size:18px;min-height:32px}
+</style>
+</head>
+<body>
+<header class="app-top"><div class="app-bar">
+<div class="app-name"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#111"/><path d="M10 50 C22 48 26 20 34 18 S48 30 56 32" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M10 22 H56" stroke="#999" stroke-width="3" stroke-dasharray="5 4"/></svg>メタネーション解析ツール</div>
+<nav class="app-tabs" aria-label="解析の種類">
+<a href="#tdep" data-p="td">温度依存性</a>
+<a href="#durability" data-p="du">耐久試験</a>
+<a href="#equilibrium" data-p="eq">平衡計算</a>
+<a href="#calibration" data-p="cal">検量線</a>
+</nav>
+</div></header>
+<main>
+<section class="pane" id="p-td" aria-label="温度依存性">
+
+<div class="band">
+<div class="panel">
+<h2>反応条件</h2>
+<div class="opts"><div class="seg" id="td-inmode" aria-label="入力値"><button type="button" data-v="area">ピーク面積</button><button type="button" data-v="pct">mol%</button></div>
+<div class="seg" id="td-gc" aria-label="使用するGC"><button type="button" data-v="A">GC A</button><button type="button" data-v="B">GC B</button></div>
+<div class="seg" id="td-norm" aria-label="規格化"><button type="button" data-v="1">規格化あり</button><button type="button" data-v="0">規格化なし</button></div></div>
+<div class="grid" id="td-cond">
+<label>CO<sub>2</sub> 流量 [mL/min]<input id="td-fco2" type="number" step="any" value="20"></label>
+<label>H<sub>2</sub> 流量 [mL/min]<input id="td-fh2" type="number" step="any" value="80"></label>
+<label>触媒質量 [g]<input id="td-mcat" type="number" step="any" value="0.1"></label>
+<label>反応圧力 [bar]<input id="td-pr" type="number" step="any" value="1"></label>
+<label>温度 開始 [°C]<input id="td-t0" type="number" step="any" value="250"></label>
+<label>温度 終了 [°C]<input id="td-t1" type="number" step="any" value="500"></label>
+<label>温度 間隔 [°C]<input id="td-dt" type="number" step="any" value="50"></label>
+<label>各温度の測定回数<input id="td-nrep" type="number" min="1" max="10" step="1" value="3"></label>
+<label style="grid-column:1/-1">触媒名・メモ<input id="td-memo" type="text"></label>
+</div>
+<div class="derived" id="td-der"></div>
+</div>
+</div>
+
+<div class="band" style="padding-top:0">
+<div class="panel">
+<div class="acts" style="justify-content:space-between;margin-bottom:6px">
+<h2 style="margin:0">測定データ（出口・ドライベース）</h2>
+<button type="button" class="btn" id="td-clr">測定値を全消去</button>
+</div>
+<span id="td-sample" hidden></span>
+<div class="scroll"><table id="td-tbl"><thead id="td-th"></thead></table></div>
+<details style="margin-top:10px"><summary>Excelからまとめて貼り付け</summary>
+<p class="k">列：温度 [°C]、出口流量 [mL/min]、H<sub>2</sub>、Air、CO、CH<sub>4</sub>、CO<sub>2</sub>（面積 または mol%）</p>
+<textarea id="td-paste"></textarea>
+<div class="acts" style="margin-top:8px"><button type="button" class="btn" id="td-pasteGo">貼り付けた内容を入れる</button></div>
+</details>
+<p class="msg" id="td-msg" aria-live="polite"></p>
+</div>
+</div>
+
+<div class="band" style="padding-top:0">
+<div class="two">
+<div>
+<div class="seg" id="td-view">
+<button type="button" data-v="X" aria-pressed="true">CO<sub>2</sub>転化率</button>
+<button type="button" data-v="Y" aria-pressed="false">CH<sub>4</sub>収率</button>
+<button type="button" data-v="S" aria-pressed="false">CH<sub>4</sub>選択率</button>
+<button type="button" data-v="CB" aria-pressed="false">炭素収支</button>
+</div>
+<div class="fig"><svg id="td-s" role="img" aria-label="温度ごとの平均値と平衡値の比較図"></svg></div>
+<div class="legend" id="td-lg"></div>
+</div>
+<div class="panel">
+<div class="acts" style="margin-top:0"><button type="button" class="btn pri" id="td-xlsx">Excel (.xlsx) に書き出す</button><button type="button" class="btn" id="td-copy">平均の表をコピー</button></div>
+<p class="msg" id="td-xmsg" aria-live="polite" style="color:var(--ink)"></p>
+</div>
+</div>
+</div>
+
+<details class="band formula">
+<summary>計算式</summary>
+<div id="td-fx"></div>
+</details>
+</section>
+<section class="pane" id="p-du" aria-label="耐久試験" hidden>
+
+<div class="band">
+<div class="panel">
+<h2>反応条件</h2>
+<div class="opts"><div class="seg" id="du-inmode" aria-label="入力値"><button type="button" data-v="area">ピーク面積</button><button type="button" data-v="pct">mol%</button></div>
+<div class="seg" id="du-gc" aria-label="使用するGC"><button type="button" data-v="A">GC A</button><button type="button" data-v="B">GC B</button></div>
+<div class="seg" id="du-norm" aria-label="規格化"><button type="button" data-v="1">規格化あり</button><button type="button" data-v="0">規格化なし</button></div></div>
+<div class="grid" id="du-cond">
+<label>反応温度 [°C]<input id="du-temp" type="number" step="any" value="350"></label>
+<label>CO<sub>2</sub> 流量 [mL/min]<input id="du-fco2" type="number" step="any" value="20"></label>
+<label>H<sub>2</sub> 流量 [mL/min]<input id="du-fh2" type="number" step="any" value="80"></label>
+<label>触媒質量 [g]<input id="du-mcat" type="number" step="any" value="0.1"></label>
+<label>反応圧力 [bar]<input id="du-pr" type="number" step="any" value="1"></label>
+<label>試験時間 [h]<input id="du-t1" type="number" step="any" value="6"></label>
+<label>測定間隔 [h]<input id="du-dt" type="number" step="any" value="0.5"></label>
+<label>各時点の測定回数<input id="du-nrep" type="number" min="1" max="5" step="1" value="1"></label>
+<label style="grid-column:1/-1">触媒名・メモ<input id="du-memo" type="text"></label>
+</div>
+<div class="derived" id="du-der"></div>
+</div>
+</div>
+
+<div class="band" style="padding-top:0">
+<div class="panel">
+<div class="acts" style="justify-content:space-between;margin-bottom:6px">
+<h2 style="margin:0">測定データ（出口・ドライベース）</h2>
+<button type="button" class="btn" id="du-clr">測定値を全消去</button>
+</div>
+<span id="du-sample" hidden></span>
+<div class="scroll"><table id="du-tbl"><thead id="du-th"></thead></table></div>
+<details style="margin-top:10px"><summary>Excelからまとめて貼り付け</summary>
+<p class="k">列：経過時間 [h]、出口流量 [mL/min]、H<sub>2</sub>、Air、CO、CH<sub>4</sub>、CO<sub>2</sub>（面積 または mol%）</p>
+<textarea id="du-paste"></textarea>
+<div class="acts" style="margin-top:8px"><button type="button" class="btn" id="du-pasteGo">貼り付けた内容を入れる</button></div>
+</details>
+<p class="msg" id="du-msg" aria-live="polite"></p>
+</div>
+</div>
+
+<div class="band" style="padding-top:0">
+<div class="two">
+<div>
+<div class="seg" id="du-view">
+<button type="button" data-v="X" aria-pressed="true">CO<sub>2</sub>転化率</button>
+<button type="button" data-v="Y" aria-pressed="false">CH<sub>4</sub>収率</button>
+<button type="button" data-v="S" aria-pressed="false">CH<sub>4</sub>選択率</button>
+<button type="button" data-v="CB" aria-pressed="false">炭素収支</button>
+</div>
+<div class="fig"><svg id="du-s" role="img" aria-label="経過時間に対する推移"></svg></div>
+<div class="legend" id="du-lg"></div>
+</div>
+<div class="panel">
+<h2>耐久性評価</h2>
+<div class="big" id="du-ret">–</div>
+<div class="k">CO<sub>2</sub>転化率の維持率（最終 ÷ 初期）</div>
+<table class="sum"><tbody id="du-sum"></tbody></table>
+<div class="acts" style="margin-top:14px"><button type="button" class="btn pri" id="du-xlsx">Excel (.xlsx) に書き出す</button><button type="button" class="btn" id="du-copy">推移の表をコピー</button></div>
+<p class="msg" id="du-xmsg" aria-live="polite" style="color:var(--ink)"></p>
+</div>
+</div>
+</div>
+
+<details class="band formula">
+<summary>計算式</summary>
+<div id="du-fx"></div>
+<p class="eq">活性維持率 = X<sub>最終</sub> / X<sub>初期</sub>　（初期・最終はデータのある最初と最後の時点）</p>
+<p class="eq">劣化速度 = 転化率 X を経過時間 t に直線近似したときの傾き [%ポイント/h]（最小二乗法、Excel の SLOPE と同じ）</p>
+</details>
+</section>
+<section class="pane" id="p-eq" aria-label="平衡計算" hidden>
+<div class="band">
+
+<form class="ctrl" id="eq-f">
+<label>温度 下限 [°C]<input id="eq-tmin" type="number" value="150" step="10"></label>
+<label>温度 上限 [°C]<input id="eq-tmax" type="number" value="800" step="10"></label>
+<label>H<sub>2</sub>/CO<sub>2</sub> 比 [–]<input id="eq-r" type="number" value="4" step="0.1" min="0.1"></label>
+<label>不活性ガス/CO<sub>2</sub> 比 [–]<input id="eq-ine" type="number" value="0" step="0.5" min="0"></label>
+<label>圧力 [bar]（カンマ区切り, 最大3つ）<input id="eq-ps" type="text" value="1, 10, 30"></label>
+<label>注目温度 [°C]<input id="eq-tsel" type="number" value="350" step="5"></label>
+</form>
+<p class="warn" id="eq-warn"></p>
+
+<div class="main">
+<div>
+<div class="tabs" id="eq-tabs">
+<button type="button" data-m="X" aria-pressed="true">CO<sub>2</sub>転化率</button>
+<button type="button" data-m="S" aria-pressed="false">CH<sub>4</sub>選択率</button>
+<button type="button" data-m="Y" aria-pressed="false">CH<sub>4</sub>収率</button>
+<button type="button" data-m="CO" aria-pressed="false">CO選択率</button>
+</div>
+<div class="fig"><svg id="eq-s" role="img" aria-label="平衡曲線"></svg></div>
+<div class="legend" id="eq-lg"></div>
+</div>
+<aside>
+<div class="k" id="eq-selhead"></div>
+<div class="big" id="eq-bigv"></div>
+<div class="k">CO<sub>2</sub>転化率（平衡）</div>
+<table><thead><tr><th>指標</th><th id="eq-phd">値</th></tr></thead><tbody id="eq-tb"></tbody></table>
+<table><thead><tr><th>成分</th><th>モル分率 y<sub>i</sub></th></tr></thead><tbody id="eq-tb2"></tbody></table>
+<p style="margin:14px 0 0"><button type="button" class="btn pri" id="eq-add">この条件を記録に追加</button></p>
+</aside>
+</div>
+</div>
+
+<div class="band">
+<div class="rechead">
+<h2 style="margin:0;font-size:22px">記録した条件 <span class="k" id="eq-rcount"></span></h2>
+<div class="acts">
+<button type="button" class="btn pri" id="eq-xlsx">Excel (.xlsx) に書き出す</button>
+<button type="button" class="btn" id="eq-copy">CSVでコピー</button>
+<button type="button" class="btn" id="eq-clr">記録を全消去</button>
+</div>
+</div>
+<p class="k" id="eq-cmsg" aria-live="polite"></p>
+<div class="scroll"><table id="eq-rt"><thead><tr><th>#</th><th>メモ</th><th>T [°C]</th><th>P [bar]</th><th>H₂/CO₂</th><th>不活性/CO₂</th><th>CO₂転化率</th><th>CH₄選択率</th><th>CH₄収率</th><th>CO選択率</th><th>y<sub>CH₄</sub></th><th></th></tr></thead><tbody id="eq-rb"></tbody></table></div>
+<p class="k" id="eq-empty">記録なし</p>
+<label style="max-width:420px;margin-top:10px">記録に付けるメモ（任意）<input id="eq-memo" type="text"></label>
+</div>
+
+<details class="band notes">
+<summary>計算の前提</summary>
+<ul>
+<li>理想気体・気相のみ・炭素析出なし</li>
+<li>Sabatier反応と逆シフト反応の同時平衡</li>
+</ul>
+<p>出典：<a href="https://webbook.nist.gov/chemistry/">NIST Chemistry WebBook, SRD 69</a>（CO<sub>2</sub>, CH<sub>4</sub>, H<sub>2</sub>O, H<sub>2</sub>, CO の気相 Shomate パラメータ）</p>
+</details>
+</section>
+<section class="pane" id="p-cal" aria-label="検量線" hidden>
+<div class="band">
+<div class="calgrid" id="calgrid">
+<div class="panel"><h2>GC A</h2>
+<label>検量線の形<select data-g="A" data-k="form"><option value="conc">濃度 [%] = 傾き × 面積 + 切片</option><option value="area">面積 = 傾き × 濃度 [%] + 切片</option></select></label>
+<table class="cal"><thead><tr><th>成分</th><th>傾き</th><th>切片</th></tr></thead><tbody><tr><td>H₂</td><td><input type="number" step="any" data-g="A" data-c="H2" data-k="a" aria-label="GC A H2 傾き"></td><td><input type="number" step="any" data-g="A" data-c="H2" data-k="b" aria-label="GC A H2 切片"></td></tr><tr><td>Air</td><td><input type="number" step="any" data-g="A" data-c="Air" data-k="a" aria-label="GC A Air 傾き"></td><td><input type="number" step="any" data-g="A" data-c="Air" data-k="b" aria-label="GC A Air 切片"></td></tr><tr><td>CO</td><td><input type="number" step="any" data-g="A" data-c="CO" data-k="a" aria-label="GC A CO 傾き"></td><td><input type="number" step="any" data-g="A" data-c="CO" data-k="b" aria-label="GC A CO 切片"></td></tr><tr><td>CH₄</td><td><input type="number" step="any" data-g="A" data-c="CH4" data-k="a" aria-label="GC A CH4 傾き"></td><td><input type="number" step="any" data-g="A" data-c="CH4" data-k="b" aria-label="GC A CH4 切片"></td></tr><tr><td>CO₂</td><td><input type="number" step="any" data-g="A" data-c="CO2" data-k="a" aria-label="GC A CO2 傾き"></td><td><input type="number" step="any" data-g="A" data-c="CO2" data-k="b" aria-label="GC A CO2 切片"></td></tr></tbody></table>
+<label>メモ<input type="text" data-g="A" data-k="memo"></label>
+</div>
+<div class="panel"><h2>GC B</h2>
+<label>検量線の形<select data-g="B" data-k="form"><option value="conc">濃度 [%] = 傾き × 面積 + 切片</option><option value="area">面積 = 傾き × 濃度 [%] + 切片</option></select></label>
+<table class="cal"><thead><tr><th>成分</th><th>傾き</th><th>切片</th></tr></thead><tbody><tr><td>H₂</td><td><input type="number" step="any" data-g="B" data-c="H2" data-k="a" aria-label="GC B H2 傾き"></td><td><input type="number" step="any" data-g="B" data-c="H2" data-k="b" aria-label="GC B H2 切片"></td></tr><tr><td>Air</td><td><input type="number" step="any" data-g="B" data-c="Air" data-k="a" aria-label="GC B Air 傾き"></td><td><input type="number" step="any" data-g="B" data-c="Air" data-k="b" aria-label="GC B Air 切片"></td></tr><tr><td>CO</td><td><input type="number" step="any" data-g="B" data-c="CO" data-k="a" aria-label="GC B CO 傾き"></td><td><input type="number" step="any" data-g="B" data-c="CO" data-k="b" aria-label="GC B CO 切片"></td></tr><tr><td>CH₄</td><td><input type="number" step="any" data-g="B" data-c="CH4" data-k="a" aria-label="GC B CH4 傾き"></td><td><input type="number" step="any" data-g="B" data-c="CH4" data-k="b" aria-label="GC B CH4 切片"></td></tr><tr><td>CO₂</td><td><input type="number" step="any" data-g="B" data-c="CO2" data-k="a" aria-label="GC B CO2 傾き"></td><td><input type="number" step="any" data-g="B" data-c="CO2" data-k="b" aria-label="GC B CO2 切片"></td></tr></tbody></table>
+<label>メモ<input type="text" data-g="B" data-k="memo"></label>
+</div>
+</div>
+<p class="k">面積 0 は 0 %、切片が空欄なら 0 として計算する。規格化ありのときは5成分すべて、規格化なしのときは CO・CH₄・CO₂ が必須。</p>
+</div>
+</section>
+</main>
+<script>
+/* ---------- 共通：タブ・保存・デスクトップ ---------- */
+/* ---------- 検量線（GC A / GC B） ---------- */
+const GCC=[['H2','H₂'],['Air','Air'],['CO','CO'],['CH4','CH₄'],['CO2','CO₂']];
+const CALDEF=()=>({form:'conc',memo:'',H2:{a:'',b:''},Air:{a:'',b:''},CO:{a:'',b:''},CH4:{a:'',b:''},CO2:{a:'',b:''}});
+let CAL={A:CALDEF(),B:CALDEF()};
+try{const s=JSON.parse(localStorage.getItem('methcal1')||'null');if(s)for(const g of['A','B'])if(s[g])CAL[g]={...CALDEF(),...s[g]}}catch(e){}
+const calNum=v=>{if(v===''||v==null)return NaN;const n=parseFloat(v);return isFinite(n)?n:NaN};
+const calAB=(g,c)=>{const C=CAL[g][c],b=calNum(C.b);return[calNum(C.a),isFinite(b)?b:0]};
+const calReady=g=>['CO2','CH4','CO'].every(c=>{const a=calAB(g,c)[0];return isFinite(a)&&a!==0});
+function calConc(g,c,area){const A=calNum(area);if(!isFinite(A))return NaN;if(A<=0)return 0;const[a,b]=calAB(g,c);if(!isFinite(a)||a===0)return NaN;return Math.max(0,CAL[g].form==='area'?(A-b)/a:a*A+b)}
+const calFormText=g=>CAL[g].form==='area'?'面積 = 傾き × 濃度 [%] + 切片':'濃度 [%] = 傾き × 面積 + 切片';
+const calFx=g=>`<p class="eq">${CAL[g].form==='area'?'y<sub>i</sub> [%] = (面積 − 切片) / 傾き':'y<sub>i</sub> [%] = 傾き × 面積 + 切片'}　（GC ${g}、面積 0 は 0 %）</p>`;
+for(const el of document.querySelectorAll('#calgrid [data-g]')){const g=el.dataset.g,c=el.dataset.c,k=el.dataset.k;el.value=c?CAL[g][c][k]:CAL[g][k];
+el.addEventListener('input',()=>{if(c)CAL[g][c][k]=el.value;else CAL[g][k]=el.value;try{localStorage.setItem('methcal1',JSON.stringify(CAL))}catch(e){}window.dispatchEvent(new Event('calchange'))})}
+/* 下付き・上付き文字：画面は <sub>/<sup>（グラフ内は tspan）、Excel はリッチテキストに変換 */
+const SUBM={'₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9','ᵣ':'r'},SUPM={'⁻':'−','¹':'1','²':'2','³':'3'};
+const SSRE=/([₀-₉ᵣ]+)|([⁻¹²³]+)/g,SSTEST=/[₀-₉ᵣ⁻¹²³]/,SVGNS='http://www.w3.org/2000/svg';
+const ssConv=(s,sub)=>[...s].map(c=>(sub?SUBM:SUPM)[c]).join('');
+function fixText(node){const t=node.nodeValue,par=node.parentNode;if(!par||!SSTEST.test(t))return;
+const tag=par.nodeName.toLowerCase();if(['textarea','script','style','title','option'].includes(tag))return;
+const svg=par.namespaceURI===SVGNS,frag=document.createDocumentFragment();let last=0,m;SSRE.lastIndex=0;
+while((m=SSRE.exec(t))){if(m.index>last)frag.append(t.slice(last,m.index));const sub=!!m[1];let el;
+if(svg){el=document.createElementNS(SVGNS,'tspan');el.setAttribute('baseline-shift',sub?'sub':'super');el.setAttribute('font-size','72%')}else el=document.createElement(sub?'sub':'sup');
+el.textContent=ssConv(m[0],sub);frag.append(el);last=SSRE.lastIndex}
+if(last<t.length)frag.append(t.slice(last));par.replaceChild(frag,node)}
+function walkText(root){if(root.nodeType===3){fixText(root);return}if(root.nodeType!==1)return;const tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),l=[];while(tw.nextNode())l.push(tw.currentNode);l.forEach(fixText)}
+new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')fixText(m.target);else m.addedNodes.forEach(walkText)}}).observe(document.body,{subtree:true,childList:true,characterData:true});
+walkText(document.body);
+const JPRE=/[　-ヿ㐀-鿿＀-￯]/;
+function richify(wb){wb.eachSheet(ws=>ws.eachRow({includeEmpty:false},row=>row.eachCell(c=>{const v=c.value;if(typeof v!=='string'||!v)return;
+const base={...(c.font||{})};delete base.name;const runs=[],push=(text,extra)=>{const jp=JPRE.test(text);runs.push({text,font:{size:11,...base,name:jp?'MS PGothic':'Times New Roman',...extra}})};
+const segs=v.split(/([₀-₉ᵣ]+|[⁻¹²³]+)/).filter(Boolean);
+for(const sg of segs){if(/^[₀-₉ᵣ]+$/.test(sg)){push(ssConv(sg,true),{vertAlign:'subscript'});continue}if(/^[⁻¹²³]+$/.test(sg)){push(ssConv(sg,false),{vertAlign:'superscript'});continue}
+for(const part of sg.split(/([　-ヿ㐀-鿿＀-￯]+)/).filter(Boolean))push(part)}
+if(runs.length>1||SSTEST.test(v))c.value={richText:runs};else c.font={...(c.font||{}),name:runs[0].font.name}})))}
+const PANES={tdep:'td',durability:'du',equilibrium:'eq',calibration:'cal'};
+function showPane(){let h=location.hash.slice(1);if(!PANES[h])h='tdep';const p=PANES[h];
+for(const s of document.querySelectorAll('.pane'))s.hidden=s.id!=='p-'+p;
+for(const a of document.querySelectorAll('.app-tabs a'))a.dataset.p===p?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+window.dispatchEvent(new Event('resize'))}
+window.addEventListener('hashchange',showPane);
+let _dk,_dl;
+const getDesktop=()=>_dk??=(async()=>{try{return await window.claude?.use?.('desktop')}catch(e){return null}})();
+const getDl=()=>_dl??=(async()=>{try{return await window.claude?.use?.('downloads')}catch(e){return null}})();
+async function saveXlsx(fn,buf){
+const dk=await getDesktop();
+if(dk?.fs){try{const st=await dk.permissions.state('full-access');
+if(st==='granted'||st==='prompt'){const dir='~/Documents/メタネーション解析';
+await dk.fs.mkdir(dir,{recursive:true});const p=dir+'/'+fn;await dk.fs.writeFile(p,new Uint8Array(buf));
+dk.shell.openPath(p).catch(()=>{});return `「書類 › メタネーション解析」に ${fn} を保存して開いた`}}catch(e){}}
+const dl=await getDl();if(dl){await dl.save({filename:fn,data:new Blob([buf])});return `${fn} を保存した`}
+const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);return `${fn} をダウンロードした（ダウンロードフォルダを確認して）`}
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+const g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,'#2a2a2a');g.addColorStop(1,'#000000');x.fillStyle=g;x.beginPath();x.roundRect(8,8,240,240,52);x.fill();
+x.strokeStyle='#9a9a9a';x.lineWidth=7;x.setLineDash([16,12]);x.beginPath();x.moveTo(40,78);x.lineTo(216,78);x.stroke();x.setLineDash([]);
+x.strokeStyle='#ffffff';x.lineWidth=16;x.lineCap='round';x.beginPath();x.moveTo(40,200);x.bezierCurveTo(90,196,100,90,138,84);x.bezierCurveTo(170,80,190,120,216,126);x.stroke();
+x.fillStyle='#ffffff';for(const [px,py] of [[70,182],[120,98],[170,96],[210,124]]){x.beginPath();x.arc(px,py,10,0,7);x.fill()}
+x.fillStyle='#d0d0d0';x.font='bold 44px "Times New Roman",serif';x.fillText('CH',40,240-6);x.font='bold 28px "Times New Roman",serif';x.fillText('4',104,240+2);
+return c.toDataURL('image/png')}
+(async()=>{const dk=await getDesktop();if(!dk)return;
+if(dk.window){try{dk.app.dock.setIcon(drawIcon()).catch(()=>{})}catch(e){}
+dk.window.setOptions({width:1280,height:880,minWidth:760,minHeight:560}).catch(()=>{});
+const go=h=>()=>{location.hash=h};
+dk.Menu.setApplicationMenu([{label:'ファイル',submenu:[{label:'Excel に書き出す',accelerator:'CmdOrCtrl+E',click:()=>{const p=PANES[location.hash.slice(1)]||'td';document.getElementById(p+'-xlsx')?.click()}}]},
+{role:'editMenu'},{label:'表示',submenu:[{label:'温度依存性',accelerator:'CmdOrCtrl+1',click:go('tdep')},{label:'耐久試験',accelerator:'CmdOrCtrl+2',click:go('durability')},{label:'平衡計算',accelerator:'CmdOrCtrl+3',click:go('equilibrium')},{label:'検量線',accelerator:'CmdOrCtrl+4',click:go('calibration')}]}]).catch(()=>{});return}
+try{if(await dk.install.state()==='available'){const b=document.getElementById('install');b.style.display='inline-flex';
+b.onclick=async()=>{const r=await dk.install.request().catch(()=>'failed');if(r==='installed')b.style.display='none';else if(r!=='cancelled')b.textContent='インストールできなかった'}}}catch(e){}})();
+showPane();
+</script>
+<script>
+/* ---------- 温度依存性 ---------- */
+(()=>{
+/* ---------- 平衡計算 ---------- */
+const R=8.314462618e-3;
+const SH={
+CO2:[[1200,24.99735,55.18696,-33.69137,7.948387,-0.136638,-403.6075,228.2431,-393.5224],[6000,58.16639,2.720074,-0.492289,0.038844,-6.447293,-425.9186,263.6125,-393.5224]],
+CH4:[[1300,-0.703029,108.4773,-42.52157,5.862788,0.678565,-76.84376,158.7163,-74.8731],[6000,85.81217,11.26467,-2.114146,0.13819,-26.42221,-153.5327,224.4143,-74.8731]],
+H2O:[[1700,30.092,6.832514,6.793435,-2.53448,0.082139,-250.881,223.3967,-241.8264]],
+H2:[[1000,33.066178,-11.363417,11.432816,-2.772874,-0.158558,-9.980797,172.707974,0],[2500,18.563083,12.257357,-2.859786,0.268238,1.97799,-1.147438,156.288133,0]],
+CO:[[1300,25.56759,6.09613,4.054656,-2.671301,0.131021,-118.0089,227.3665,-110.5271]]};
+function g(sp,T){const L=SH[sp];let p=L[L.length-1];for(const q of L){if(T<=q[0]){p=q;break}}
+const[,A,B,C,D,E,F,G,H]=p,t=T/1000;const dH=A*t+B*t*t/2+C*t**3/3+D*t**4/4-E/t+F-H;
+const s=A*Math.log(t)+B*t+C*t*t/2+D*t**3/3-E/(2*t*t)+G;return L[0][8]+dH-T*s/1000}
+function eqX(Tc,P,r,ine){if(!(Tc>=25&&P>0&&r>0))return NaN;const T=Tc+273.15,e=1e-14;
+const l1=-(g('CH4',T)+2*g('H2O',T)-g('CO2',T)-4*g('H2',T))/(R*T),l2=-(g('CO',T)+g('H2O',T)-g('CO2',T)-g('H2',T))/(R*T);
+const inner=x1=>{let lo=0,hi=Math.min(1-x1,r-4*x1);for(let i=0;i<70;i++){const x2=(lo+hi)/2;
+Math.log((x2+e)*(2*x1+x2)/((1-x1-x2+e)*(r-4*x1-x2+e)))>l2?hi=x2:lo=x2}return(lo+hi)/2};
+let lo=0,hi=Math.min(1,r/4);for(let i=0;i<70;i++){const x1=(lo+hi)/2,x2=inner(x1),N=1+r+ine-2*x1;
+Math.log((x1+e)*(2*x1+x2)**2*N*N/((1-x1-x2+e)*(r-4*x1-x2+e)**4*P*P))>l1?hi=x1:lo=x1}
+const x1=(lo+hi)/2;return x1+inner(x1)}
+
+/* ---------- 状態 ---------- */
+const $=id=>document.getElementById('td-'+id);
+const SAMPLE={"250":[[82.0,18.99,5.15,0.03],[83.8,18.98,5.12,0.03],[82.2,18.85,5.35,0.03]],"300":[[54.3,15.67,21.22,0.11],[53.5,15.62,21.45,0.11],[54.9,15.66,21.27,0.11]],"350":[[34.5,10.15,47.69,0.47],[37.0,11.2,42.61,0.43],[35.7,10.7,44.71,0.45]],"400":[[33.2,9.45,50.26,0.76],[34.2,9.76,48.13,0.73],[32.5,9.02,51.75,0.79]],"450":[[39.6,11.51,36.76,1.53],[39.5,11.11,38.26,1.6],[40.3,11.35,37.35,1.56]],"500":[[46.5,12.36,27.46,2.71],[46.6,12.54,27.21,2.69],[46.7,12.37,26.95,2.7]]};
+const CK=['fco2','fh2','mcat','pr','t0','t1','dt','nrep','memo'];
+const mode='flow';let view='X',data={},usedSample=false,inMode='area',gc='A',norm=true;
+try{const sv=JSON.parse(localStorage.getItem('methexp3')||'null');if(sv){data=sv.data||data;usedSample=!!sv.usedSample;inMode=sv.inMode==='area'?'area':(sv.inMode||'pct');gc=sv.gc==='B'?'B':'A';norm=sv.norm!==false;if(sv.ver!==2)for(const k in data)data[k]=data[k].map(r=>[r[0]??'','','',r[3]??'',r[2]??'',r[1]??'']);for(const k of CK)if(sv.c&&sv.c[k]!=null)$(k).value=sv.c[k]}}catch(e){}
+const persist=()=>{try{const c={};for(const k of CK)c[k]=$(k).value;localStorage.setItem('methexp3',JSON.stringify({ver:2,mode,data,usedSample,c,inMode,gc,norm}))}catch(e){}};
+const num=v=>{if(v===''||v==null)return NaN;const n=parseFloat(v);return isFinite(n)?n:NaN};
+const pct=(v,d=1)=>isFinite(v)?(v*100).toFixed(d):'–';
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLS=['出口流量','H₂','Air','CO','CH₄','CO₂'];
+
+function cond(){const c={};for(const k of CK)c[k]=k==='memo'?$(k).value:num($(k).value);
+c.ft=c.fco2+c.fh2;c.r=c.fh2/c.fco2;c.ine=0;c.whsv=c.ft*60/c.mcat;
+c.n=Math.max(1,Math.min(10,Math.round(c.nrep)||3));c.temps=[];
+if(c.dt>0&&c.t1>=c.t0&&(c.t1-c.t0)/c.dt<=40)for(let T=c.t0;T<=c.t1+1e-9;T+=c.dt)c.temps.push(+T.toFixed(3));return c}
+const concs=r=>GCC.map(([c],j)=>inMode==='area'?calConc(gc,c,r[j+1]):num(r[j+1]));
+const useConcs=r=>{const cs=concs(r);if(!norm)return cs;const sm=cs.reduce((x,y)=>x+y,0);return cs.every(isFinite)&&sm>0?cs.map(x=>x*100/sm):cs.map(()=>NaN)};
+const needCal=()=>norm?GCC.map(([c])=>c):['CO','CH4','CO2'];
+const calOK=()=>needCal().every(c=>{const a=calAB(gc,c)[0];return isFinite(a)&&a!==0});
+const inHead=()=>GCC.map(([,n])=>`<th>${n}<br>${inMode==='area'?'面積':'[%]'}</th>`).join('')+(inMode==='area'||norm?`<th style="text-align:left">${norm?'規格化後 [%]':'換算 [%]'}</th>`:'');
+function convCell(tr,r){const cv=tr.querySelector('[data-o=conv]');if(cv){const cs=useConcs(r);cv.innerHTML=cs.some(isFinite)?GCC.map(([,n],j)=>isFinite(cs[j])?`<span style="white-space:nowrap;margin-right:8px">${n} ${cs[j].toFixed(2)}</span>`:'').join(''):'–'}}
+function runCalc(r,c){const f=num(r[0]),raw=concs(r),[h2,air,co,ch4,co2]=useConcs(r);
+if(![f,co2,ch4,co].every(isFinite))return null;const Fo=f,a=c.fco2,Fc=Fo*co2/100,Fm=Fo*ch4/100,Fco=Fo*co/100,cons=a-Fc;
+const all=raw;return{X:cons/a,S:Fm/cons,SC:Fco/cons,Y:Fm/a,CB:(Fc+Fm+Fco)/a,XH:isFinite(h2)&&c.fh2>0?1-Fo*h2/100/c.fh2:NaN,SUM:all.every(isFinite)?all.reduce((x,y)=>x+y,0)/100:NaN}}
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+const sd=a=>{if(a.length<2)return NaN;const m=mean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
+function ensure(c){for(const T of c.temps){const k=String(T);data[k]=data[k]||[];while(data[k].length<c.n)data[k].push(['','','','','',''])}}
+
+/* ---------- 描画 ---------- */
+let res=[];
+function build(){const c=cond();ensure(c);
+$('th').innerHTML=`<tr><th style="text-align:left">温度</th><th>回</th><th>出口流量<br>[mL/min]</th>${inHead()}<th>CO₂転化率<br>[%]</th><th>CH₄選択率<br>[%]</th><th>CO選択率<br>[%]</th><th>CH₄収率<br>[%]</th><th>H₂転化率<br>[%]</th><th>炭素収支<br>[%]</th><th>5成分合計<br>[%]（規格化前）</th><th>平衡転化率<br>[%]</th><th>平衡到達度<br>[%]</th></tr>`;
+const tb=$('tbl');[...tb.tBodies].forEach(b=>b.remove());
+c.temps.forEach(T=>{const k=String(T),b=document.createElement('tbody');b.className='grp';b.dataset.t=k;
+let h='';for(let i=0;i<c.n;i++){const r=data[k][i];
+h+=`<tr data-i="${i}">${i===0?`<td class="temp" rowspan="${c.n+1}">${T} °C</td>`:''}<td>${i+1}</td>${[0,1,2,3,4,5].map(j=>`<td><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${esc(r[j]??'')}" aria-label="${T} °C ${i+1}回目 ${COLS[j]}"></td>`).join('')}${inMode==='area'||norm?'<td class=\"conv\" data-o=\"conv\"></td>':''}<td data-o="X"></td><td data-o="S"></td><td data-o="SC"></td><td data-o="Y"></td><td data-o="XH"></td><td data-o="CB"></td><td data-o="SUM"></td><td></td><td></td></tr>`}
+h+=`<tr class="avg"><td>平均</td><td data-a="f"></td><td colspan="${inMode==='area'||norm?6:5}" class="k" data-a="n" style="text-align:left"></td><td class="hi" data-a="X"></td><td data-a="S"></td><td data-a="SC"></td><td class="hi" data-a="Y"></td><td data-a="XH"></td><td data-a="CB"></td><td data-a="SUM"></td><td data-a="Xeq"></td><td data-a="A"></td></tr>`;
+b.innerHTML=h;tb.appendChild(b)});update()}
+function update(){const c=cond();
+$('der').innerHTML=[['全流量',`${isFinite(c.ft)?c.ft.toFixed(1):'–'} mL/min`],['H₂/CO₂',isFinite(c.r)?c.r.toFixed(2):'–'],['WHSV',c.mcat>0&&isFinite(c.whsv)?`${Math.round(c.whsv).toLocaleString()} mL g⁻¹ h⁻¹`:'–'],['温度点',`${c.temps.length} 点 × ${c.n} 回`]].map(([a,b])=>`<span>${a} <b>${b}</b></span>`).join('');
+res=[];const warns=new Set();
+for(const b of $('tbl').tBodies){const k=b.dataset.t,T=num(k),runs=[];
+[...b.rows].forEach(tr=>{if(tr.classList.contains('avg'))return;const i=+tr.dataset.i,o=runCalc(data[k][i],c);runs.push(o);if(norm&&!o&&[0,3,4,5].every(j=>isFinite(num(data[k][i][j]))))warns.add('norm');
+for(const td of (convCell(tr,data[k][i]),tr.querySelectorAll('[data-o]:not([data-o=conv])'))){const q=td.dataset.o,v=o?o[q]:NaN;td.textContent=pct(v,q==='SC'?2:1);
+const bad=((q==='CB'||q==='SUM')&&isFinite(v)&&Math.abs(v-1)>0.05);td.classList.toggle('bad',bad);if(bad)warns.add('cb')}});
+const ok=runs.filter(Boolean),A={T,n:ok.length,f:mean(data[k].slice(0,c.n).map(r=>num(r[0])).filter(isFinite))};
+for(const q of['X','S','SC','Y','CB','XH','SUM']){const v=ok.map(o=>o[q]).filter(isFinite);A[q]=mean(v);A[q+'sd']=sd(v)}
+A.Xeq=eqX(T,c.pr,c.r,c.ine||0);A.A=A.X/A.Xeq;res.push(A);
+const av=b.querySelector('.avg'),pm=(q,d=1)=>isFinite(A[q])?pct(A[q],d)+(isFinite(A[q+'sd'])?` ± ${pct(A[q+'sd'],d)}`:''):'–';
+av.querySelector('[data-a=f]').textContent=isFinite(A.f)?A.f.toFixed(1):'–';av.querySelector('[data-a=n]').textContent=`n = ${A.n}`;
+av.querySelector('[data-a=X]').textContent=pm('X');av.querySelector('[data-a=S]').textContent=pm('S');av.querySelector('[data-a=SC]').textContent=pm('SC',2);
+av.querySelector('[data-a=Y]').textContent=pm('Y');av.querySelector('[data-a=CB]').textContent=pm('CB');av.querySelector('[data-a=XH]').textContent=pm('XH');av.querySelector('[data-a=SUM]').textContent=pm('SUM');
+av.querySelector('[data-a=Xeq]').textContent=pct(A.Xeq);const ae=av.querySelector('[data-a=A]');ae.textContent=pct(A.A);
+ae.classList.toggle('bad',A.A>1.02);if(A.A>1.02)warns.add('eq')}
+let w='';if(inMode==='area'&&!calOK())w=`「検量線」タブで GC ${gc} の ${needCal().map(c=>GCC.find(x=>x[0]===c)[1]).join('・')} の傾きを入れて。`;else if(warns.has('norm'))w='規格化には5成分すべての値が必要。H₂・Air が空欄の測定は計算されない（規格化なしに切り替えると CO・CH₄・CO₂ だけで計算できる）。';else if(!c.temps.length)w='温度の開始・終了・間隔を確認して（間隔は正の値、点数は40以下）。';
+else if(warns.has('eq'))w='平均転化率が平衡転化率を超えている温度がある（赤字）。流量・GC検量線・入力値を確認して。';
+else if(warns.has('cb'))w='炭素収支か5成分合計が95–105 %から外れた測定がある（赤字）。流量測定・漏れ・GC注入量・検量線を確認して。';
+$('msg').textContent=w;$('sample').style.display=usedSample?'':'none';draw();formula();persist()}
+
+const s=$('s');
+function draw(){const W=s.clientWidth,H=s.clientHeight;if(!W)return;const c=cond(),sm=W<520;
+const pts=res.filter(p=>isFinite(p[view]));let t0=c.temps.length?c.temps[0]:250,t1=c.temps.length?c.temps[c.temps.length-1]:500;const pad=Math.max(15,(t1-t0)*0.06);t0-=pad;t1+=pad;
+const vmax=view==='CB'?1.2:1.05,vmin=view==='CB'?0.8:0;
+const m={l:sm?40:52,r:14,t:18,b:sm?36:44},iw=W-m.l-m.r,ih=H-m.t-m.b,xs=T=>m.l+(T-t0)/(t1-t0)*iw,ys=v=>m.t+(1-(Math.max(vmin,Math.min(vmax,v))-vmin)/(vmax-vmin))*ih;
+let q='';const gs=view==='CB'?[0.8,0.9,1,1.1,1.2]:[0,0.2,0.4,0.6,0.8,1];
+for(const v of gs)q+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${ys(v)+4}" fill="var(--mute)" font-size="13" text-anchor="end">${Math.round(v*100)}</text>`;
+const st=[10,20,25,50,100,200].find(k=>(t1-t0)/k<=(sm?5:9))||200;for(let T=Math.ceil(t0/st)*st;T<=t1;T+=st)q+=`<text x="${xs(T)}" y="${H-m.b+18}" fill="var(--mute)" font-size="13" text-anchor="middle">${T}</text>`;
+q+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">温度 [°C]</text><text x="${m.l+6}" y="${m.t+14}" fill="var(--ink)" font-size="14">${{X:'CO₂転化率',Y:'CH₄収率',S:'CH₄選択率',CB:'炭素収支'}[view]} [%]（平均 ± 標準偏差）</text>`;
+const eqOn=(view==='X'||view==='Y')&&c.r>0&&c.pr>0;
+if(eqOn){let d='';for(let i=0;i<=80;i++){const T=t0+(t1-t0)*i/80;d+=(i?'L':'M')+xs(T).toFixed(1)+' '+ys(eqX(T,c.pr,c.r,c.ine||0)).toFixed(1)}q+=`<path d="${d}" fill="none" stroke="var(--c2)" stroke-width="2.5" stroke-dasharray="6 4"/>`}
+if(pts.length>1)q+=`<path d="${pts.map((p,i)=>(i?'L':'M')+xs(p.T)+' '+ys(p[view])).join('')}" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-opacity=".6"/>`;
+for(const p of pts){const e=p[view+'sd'];if(isFinite(e)){const a=ys(p[view]-e),b=ys(p[view]+e),x=xs(p.T);q+=`<path d="M${x} ${a}V${b}M${x-6} ${a}h12M${x-6} ${b}h12" stroke="var(--c1)" stroke-width="1.5"/>`}
+q+=`<circle cx="${xs(p.T)}" cy="${ys(p[view])}" r="6" fill="var(--c1)" stroke="var(--bg)" stroke-width="2"><title>${p.T} °C: ${pct(p[view])} %</title></circle>`}
+s.innerHTML=q;$('lg').innerHTML=`<span><i style="background:var(--c1)"></i>実測の平均 ± 標準偏差（流量法）</span>`+(eqOn?`<span><i class="ln" style="background:var(--c2)"></i>平衡CO₂転化率（${esc(c.pr)} bar, H₂/CO₂ = ${c.r.toFixed(2)}）</span>`:'')}
+function formula(){$('fx').innerHTML=(inMode==='area'?calFx(gc):'')+(norm?'<p class="eq">規格化：y<sub>i</sub>′ = y<sub>i</sub> × 100 / (y<sub>H2</sub> + y<sub>Air</sub> + y<sub>CO</sub> + y<sub>CH4</sub> + y<sub>CO2</sub>)　（以下の y<sub>i</sub> は規格化後の値）</p>':'')+`
+<p class="eq">F<sub>i,out</sub> = F<sub>out</sub> × y<sub>i</sub> / 100</p>
+<p class="eq">CO<sub>2</sub>転化率 X = (F<sub>CO2,in</sub> − F<sub>CO2,out</sub>) / F<sub>CO2,in</sub></p>
+<p class="eq">CH<sub>4</sub>選択率 S = F<sub>CH4,out</sub> / (F<sub>CO2,in</sub> − F<sub>CO2,out</sub>)　（消費したCO<sub>2</sub>基準）</p>
+<p class="eq">CH<sub>4</sub>収率 Y = F<sub>CH4,out</sub> / F<sub>CO2,in</sub> = X × S</p>
+<p class="eq">炭素収支 = (F<sub>CO2</sub> + F<sub>CH4</sub> + F<sub>CO</sub>)<sub>out</sub> / F<sub>CO2,in</sub></p>
+<p class="eq">H<sub>2</sub>転化率 = (F<sub>H2,in</sub> − F<sub>H2,out</sub>) / F<sub>H2,in</sub></p>
+<p class="eq">5成分合計 = y<sub>H2</sub> + y<sub>Air</sub> + y<sub>CO</sub> + y<sub>CH4</sub> + y<sub>CO2</sub>（100 %に近いかの確認）</p>`}
+
+/* ---------- 操作 ---------- */
+function syncOpts(){for(const b of $('norm').children)b.setAttribute('aria-pressed',b.dataset.v===(norm?'1':'0'));for(const b of $('inmode').children)b.setAttribute('aria-pressed',b.dataset.v===inMode);for(const b of $('gc').children)b.setAttribute('aria-pressed',b.dataset.v===gc);$('gc').hidden=inMode!=='area'}
+$('inmode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.v===inMode)return;inMode=b.dataset.v;syncOpts();build()});
+$('norm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||(b.dataset.v==='1')===norm)return;norm=b.dataset.v==='1';syncOpts();build()});
+$('gc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.v===gc)return;gc=b.dataset.v;syncOpts();update()});
+window.addEventListener('calchange',update);
+$('view').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;for(const x of $('view').children)x.setAttribute('aria-pressed',x===b);draw()});
+let bt;$('cond').addEventListener('input',e=>{if(['t0','t1','dt','nrep'].includes(e.target.id)){clearTimeout(bt);bt=setTimeout(build,300)}else update()});
+$('tbl').addEventListener('input',e=>{const t=e.target,tr=t.closest('tr'),b=t.closest('tbody');if(!tr||t.dataset.j==null)return;data[b.dataset.t][+tr.dataset.i][+t.dataset.j]=t.value;usedSample=false;update()});
+let armed=false;$('clr').addEventListener('click',()=>{if(!armed){armed=true;$('clr').textContent='本当に消す？もう一度押す';setTimeout(()=>{armed=false;$('clr').textContent='測定値を全消去'},3000);return}
+armed=false;$('clr').textContent='測定値を全消去';data={};usedSample=false;build()});
+$('pasteGo').addEventListener('click',()=>{const c=cond();const lines=$('paste').value.trim().split(/\r?\n/).map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(a=>isFinite(parseFloat(a[0])));
+if(!lines.length){$('msg').textContent='数値の行が見つからなかった';return}if(usedSample)data={};ensure(c);const cnt={};let skip=0;
+for(const a of lines){const k=String(+parseFloat(a[0]).toFixed(3));if(!data[k]||!c.temps.includes(+k)){skip++;continue}cnt[k]=cnt[k]||0;
+if(cnt[k]>=c.n){skip++;continue}data[k][cnt[k]++]=[1,2,3,4,5,6].map(j=>a[j]??'')}
+usedSample=false;$('paste').value='';build();if(skip)$('msg').textContent=`${skip} 行は温度が設定にないか回数を超えたので入れなかった`});
+$('copy').addEventListener('click',async()=>{let t=['温度[°C]','n','平均出口流量[mL/min]','X平均[%]','X_SD[%]','S平均[%]','S_SD[%]','S_CO平均[%]','Y平均[%]','Y_SD[%]','炭素収支平均[%]','平衡X[%]','平衡到達度[%]'].join('\t')+'\n';
+for(const A of res)t+=[A.T,A.n,isFinite(A.f)?A.f.toFixed(2):'',...['X','Xsd','S','Ssd','SC','Y','Ysd','CB','Xeq','A'].map(q=>isFinite(A[q])?+(A[q]*100).toFixed(3):'')].join('\t')+'\n';
+try{await navigator.clipboard.writeText(t);$('xmsg').textContent='コピーした（Excelにそのまま貼れる、単位は%）'}catch(e){$('xmsg').textContent='コピーできなかった'}});
+
+/* ---------- Excel ---------- */
+const JP={name:'MS PGothic',size:11},EN={name:'Times New Roman',size:11};
+const loadX=()=>window.ExcelJS?Promise.resolve():new Promise((ok,ng)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';sc.onload=ok;sc.onerror=ng;document.head.appendChild(sc)});
+function styleHead(ws){ws.getRow(1).eachCell(c=>{c.font={...JP,bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8E8E8'}};c.border={bottom:{style:'thin'}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}]}
+const fontOf=v=>typeof v==='number'||(v&&v.formula)?EN:JP;
+const F=(formula,result)=>({formula,result:isFinite(result)?result:''});
+let dl=null;
+$('xlsx').addEventListener('click',async()=>{const btn=$('xlsx');btn.disabled=true;$('xmsg').textContent='Excelファイルを作成中…';
+try{await loadX();const c=cond(),wb=new ExcelJS.Workbook();
+const w1=wb.addWorksheet('反応条件');w1.addRow(['項目','値','単位']);
+const C=[['CO₂ 流量',c.fco2,'mL/min'],['H₂ 流量',c.fh2,'mL/min'],['全流量',F('SUM(B2:B3)',c.ft),'mL/min'],
+['H₂/CO₂ 比',F('B3/B2',c.r),'–'],['触媒質量',c.mcat,'g'],['WHSV',F('B4*60/B6',c.whsv),'mL g⁻¹ h⁻¹'],['反応圧力',c.pr,'bar'],['計算方法','流量法（出口流量 × GC）',''],['触媒名・メモ',c.memo||'',''],
+['平衡計算の前提','理想気体・気相のみ・炭素析出なし（NIST Chemistry WebBook, Shomate式）',''],['作成日時',new Date().toLocaleString('ja-JP'),'']];
+const cs=C.length+2;C.push(['入力値',inMode==='area'?'ピーク面積':'mol%',''],['使用GC',inMode==='area'?'GC '+gc:'–',''],['検量線の形',inMode==='area'?calFormText(gc):'–',''],
+...GCC.flatMap(([cc,nm])=>{const[a,b]=calAB(gc,cc);return[[nm+' 傾き',inMode==='area'&&isFinite(a)?a:null,''],[nm+' 切片',inMode==='area'?b:null,'']]}),['検量線メモ',inMode==='area'?CAL[gc].memo||'':'',''],['規格化',norm?'あり（5成分の合計を100 %に規格化）':'なし','']);
+for(const r of C){const row=w1.addRow(r);row.eachCell(x=>{x.font=fontOf(x.value)})}
+w1.getColumn(1).width=24;w1.getColumn(2).width=20;w1.getColumn(3).width=14;styleHead(w1);w1.getRow(1).height=20;
+w1.getCell('B4').numFmt='0.0';w1.getCell('B5').numFmt='0.00';w1.getCell('B7').numFmt='#,##0';
+const w2=wb.addWorksheet('測定データ');
+w2.addRow(['温度 [°C]','回','出口流量 [mL/min]',...GCC.map(([,nm])=>nm+(inMode==='area'?' 面積':' 入力 [%]')),...GCC.map(([,nm])=>nm+' [%]'),...GCC.map(([,nm])=>nm+' 規格化後 [%]'),'CO₂転化率','CH₄選択率','CO選択率','CH₄収率','H₂転化率','炭素収支','5成分合計（規格化前）']);
+const P="'反応条件'!",FC=P+'$B$2';let n=2;const ranges=[];
+for(const T of c.temps){const k=String(T),start=n;
+for(let i=0;i<c.n;i++){const r=data[k][i].map(num),o=runCalc(data[k][i],c)||{};let f;
+const cR=j=>{const col='DEFGH'[j];if(inMode!=='area')return `IF(${col}${n}="","",${col}${n})`;const ra=P+'$B$'+(cs+3+2*j),rb=P+'$B$'+(cs+4+2*j);return CAL[gc].form==='area'?`IF(${col}${n}="","",IF(${col}${n}<=0,0,MAX(0,(${col}${n}-${rb})/${ra})))`:`IF(${col}${n}="","",IF(${col}${n}<=0,0,MAX(0,${ra}*${col}${n}+${rb})))`};
+const cvv=concs(data[k][i]),cf=[0,1,2,3,4].map(j=>F(`IFERROR(${cR(j)},"")`,cvv[j])),nvv=useConcs(data[k][i]),nf=[0,1,2,3,4].map(j=>{const col='IJKLM'[j];return F(norm?`IF(COUNT(I${n}:M${n})<5,"",${col}${n}/SUM(I${n}:M${n})*100)`:`IF(${col}${n}="","",${col}${n})`,nvv[j])});
+{const g=`OR(C${n}="",P${n}="",Q${n}="",R${n}="")`,Fo=`C${n}/100`,FH=P+'$B$3';
+f=[`IF(${g},"",1-${Fo}*R${n}/${FC})`,`IF(${g},"",${Fo}*Q${n}/(${FC}-${Fo}*R${n}))`,`IF(${g},"",${Fo}*P${n}/(${FC}-${Fo}*R${n}))`,`IF(${g},"",${Fo}*Q${n}/${FC})`,`IF(OR(${g},N${n}=""),"",1-${Fo}*N${n}/${FH})`,`IF(${g},"",${Fo}*(P${n}+Q${n}+R${n})/${FC})`,`IF(COUNT(I${n}:M${n})<5,"",SUM(I${n}:M${n})/100)`]}
+const row=w2.addRow([T,i+1,...r.map(x=>isFinite(x)?x:null),...cf,...nf,...f.map((x,j)=>x?F(x,o[['X','S','SC','Y','XH','CB','SUM'][j]]):'')]);
+row.eachCell((x,j)=>{x.font=fontOf(x.value);if(j>=19)x.numFmt=j===21?'0.00%':'0.0%';else if(j>=9||j===3||inMode!=='area')x.numFmt='0.00'});n++}
+ranges.push([T,start,n-1])}
+[12,6,12,11,11,11,11,11,9,9,9,9,9,10,10,10,10,10,11,11,11,11,11,11,13].forEach((wd,j)=>w2.getColumn(j+1).width=wd);styleHead(w2);
+const w3=wb.addWorksheet('温度ごとの平均');const D="'測定データ'!";
+w3.addRow(['温度 [°C]','n','平均出口流量 [mL/min]','CO₂転化率 平均','CO₂転化率 SD','CH₄選択率 平均','CH₄選択率 SD','CO選択率 平均','CH₄収率 平均','CH₄収率 SD','炭素収支 平均','平衡転化率','平衡到達度','H₂転化率 平均','5成分合計 平均']);
+ranges.forEach(([T,a,b],idx)=>{const A=res.find(x=>x.T===T)||{},m=idx+2,rg=col=>`${D}${col}${a}:${col}${b}`;
+const av=(col,v)=>F(`IFERROR(AVERAGE(${rg(col)}),"")`,v),sdv=(col,v)=>F(`IF(B${m}>1,STDEV(${rg(col)}),"")`,v);
+const row=w3.addRow([T,F(`COUNT(${rg('S')})`,A.n),av('C',A.f),av('S',A.X),sdv('S',A.Xsd),av('T',A.S),sdv('T',A.Ssd),av('U',A.SC),av('V',A.Y),sdv('V',A.Ysd),av('X',A.CB),isFinite(A.Xeq)?A.Xeq:null,F(`IFERROR(D${m}/L${m},"")`,A.A),av('W',A.XH),av('Y',A.SUM)]);
+row.eachCell((x,j)=>{x.font=fontOf(x.value);if(j===3)x.numFmt='0.0';else if(j>=4)x.numFmt=j===8?'0.00%':'0.0%'})});
+[10,6,13,11,11,11,11,11,11,11,11,11,11,11,11].forEach((wd,j)=>w3.getColumn(j+1).width=wd);styleHead(w3);
+richify(wb);const buf=await wb.xlsx.writeBuffer(),d=new Date(),z=x=>String(x).padStart(2,'0');
+const fn=`methanation_Tdep_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.xlsx`;
+const where=await saveXlsx(fn,buf);$('xmsg').textContent=where}
+catch(e){const k=e&&e.code;$('xmsg').textContent=k==='declined'?'保存をキャンセルした':k==='rate_limited'?'少し待ってからもう一度押して':k==='host_unavailable'?'このアプリでは保存できない。ブラウザかPCで開いて':k?'ファイル保存が使えなかった。「平均の表をコピー」を使って':'Excel作成に失敗した（ライブラリを読み込めなかった可能性）'}
+finally{btn.disabled=false}});
+(async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}})();
+
+syncOpts();build();const ro=new ResizeObserver(draw);ro.observe(s);
+})();
+</script>
+<script>
+/* ---------- 耐久試験 ---------- */
+(()=>{
+/* ---------- 平衡計算 ---------- */
+const R=8.314462618e-3;
+const SH={
+CO2:[[1200,24.99735,55.18696,-33.69137,7.948387,-0.136638,-403.6075,228.2431,-393.5224],[6000,58.16639,2.720074,-0.492289,0.038844,-6.447293,-425.9186,263.6125,-393.5224]],
+CH4:[[1300,-0.703029,108.4773,-42.52157,5.862788,0.678565,-76.84376,158.7163,-74.8731],[6000,85.81217,11.26467,-2.114146,0.13819,-26.42221,-153.5327,224.4143,-74.8731]],
+H2O:[[1700,30.092,6.832514,6.793435,-2.53448,0.082139,-250.881,223.3967,-241.8264]],
+H2:[[1000,33.066178,-11.363417,11.432816,-2.772874,-0.158558,-9.980797,172.707974,0],[2500,18.563083,12.257357,-2.859786,0.268238,1.97799,-1.147438,156.288133,0]],
+CO:[[1300,25.56759,6.09613,4.054656,-2.671301,0.131021,-118.0089,227.3665,-110.5271]]};
+function g(sp,T){const L=SH[sp];let p=L[L.length-1];for(const q of L){if(T<=q[0]){p=q;break}}
+const[,A,B,C,D,E,F,G,H]=p,t=T/1000;const dH=A*t+B*t*t/2+C*t**3/3+D*t**4/4-E/t+F-H;
+const s=A*Math.log(t)+B*t+C*t*t/2+D*t**3/3-E/(2*t*t)+G;return L[0][8]+dH-T*s/1000}
+function eqX(Tc,P,r,ine){if(!(Tc>=25&&P>0&&r>0))return NaN;const T=Tc+273.15,e=1e-14;
+const l1=-(g('CH4',T)+2*g('H2O',T)-g('CO2',T)-4*g('H2',T))/(R*T),l2=-(g('CO',T)+g('H2O',T)-g('CO2',T)-g('H2',T))/(R*T);
+const inner=x1=>{let lo=0,hi=Math.min(1-x1,r-4*x1);for(let i=0;i<70;i++){const x2=(lo+hi)/2;
+Math.log((x2+e)*(2*x1+x2)/((1-x1-x2+e)*(r-4*x1-x2+e)))>l2?hi=x2:lo=x2}return(lo+hi)/2};
+let lo=0,hi=Math.min(1,r/4);for(let i=0;i<70;i++){const x1=(lo+hi)/2,x2=inner(x1),N=1+r+ine-2*x1;
+Math.log((x1+e)*(2*x1+x2)**2*N*N/((1-x1-x2+e)*(r-4*x1-x2+e)**4*P*P))>l1?hi=x1:lo=x1}
+const x1=(lo+hi)/2;return x1+inner(x1)}
+
+/* ---------- 状態 ---------- */
+const $=id=>document.getElementById('du-'+id);
+const SAMPLE={"0":[[37.0,11.18,42.49,0.43]],"0.5":[[37.7,11.38,41.27,0.46]],"1":[[38.3,11.6,40.44,0.49]],"1.5":[[40.0,11.9,38.33,0.5]],"2":[[39.9,12.05,37.54,0.53]],"2.5":[[40.5,12.17,36.75,0.56]],"3":[[41.5,12.48,35.05,0.57]],"3.5":[[42.2,12.47,35.3,0.61]],"4":[[42.2,12.62,34.4,0.63]],"4.5":[[42.8,12.75,33.67,0.65]],"5":[[42.4,12.72,33.75,0.69]],"5.5":[[43.3,12.86,33.0,0.71]],"6":[[43.1,12.87,32.95,0.74]]};
+const CK=['temp','fco2','fh2','mcat','pr','t1','dt','nrep','memo'];
+const mode='flow';let view='X',data={},usedSample=false,inMode='area',gc='A',norm=true;
+try{const sv=JSON.parse(localStorage.getItem('methdur1')||'null');if(sv){data=sv.data||data;usedSample=!!sv.usedSample;inMode=sv.inMode==='area'?'area':(sv.inMode||'pct');gc=sv.gc==='B'?'B':'A';norm=sv.norm!==false;if(sv.ver!==2)for(const k in data)data[k]=data[k].map(r=>[r[0]??'','','',r[3]??'',r[2]??'',r[1]??'']);for(const k of CK)if(sv.c&&sv.c[k]!=null)$(k).value=sv.c[k]}}catch(e){}
+const persist=()=>{try{const c={};for(const k of CK)c[k]=$(k).value;localStorage.setItem('methdur1',JSON.stringify({ver:2,mode,data,usedSample,c,inMode,gc,norm}))}catch(e){}};
+const num=v=>{if(v===''||v==null)return NaN;const n=parseFloat(v);return isFinite(n)?n:NaN};
+const pct=(v,d=1)=>isFinite(v)?(v*100).toFixed(d):'–';
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLS=['出口流量','H₂','Air','CO','CH₄','CO₂'];
+const key=t=>String(+t.toFixed(4));
+
+function cond(){const c={};for(const k of CK)c[k]=k==='memo'?$(k).value:num($(k).value);
+c.ft=c.fco2+c.fh2;c.r=c.fh2/c.fco2;c.ine=0;c.whsv=c.ft*60/c.mcat;
+c.n=Math.max(1,Math.min(5,Math.round(c.nrep)||1));c.times=[];
+if(c.dt>0&&c.t1>=0&&c.t1/c.dt<=100)for(let i=0;i*c.dt<=c.t1+1e-9;i++)c.times.push(+(i*c.dt).toFixed(4));
+c.Xeq=eqX(c.temp,c.pr,c.r,c.ine||0);return c}
+const concs=r=>GCC.map(([c],j)=>inMode==='area'?calConc(gc,c,r[j+1]):num(r[j+1]));
+const useConcs=r=>{const cs=concs(r);if(!norm)return cs;const sm=cs.reduce((x,y)=>x+y,0);return cs.every(isFinite)&&sm>0?cs.map(x=>x*100/sm):cs.map(()=>NaN)};
+const needCal=()=>norm?GCC.map(([c])=>c):['CO','CH4','CO2'];
+const calOK=()=>needCal().every(c=>{const a=calAB(gc,c)[0];return isFinite(a)&&a!==0});
+const inHead=()=>GCC.map(([,n])=>`<th>${n}<br>${inMode==='area'?'面積':'[%]'}</th>`).join('')+(inMode==='area'||norm?`<th style="text-align:left">${norm?'規格化後 [%]':'換算 [%]'}</th>`:'');
+function convCell(tr,r){const cv=tr.querySelector('[data-o=conv]');if(cv){const cs=useConcs(r);cv.innerHTML=cs.some(isFinite)?GCC.map(([,n],j)=>isFinite(cs[j])?`<span style="white-space:nowrap;margin-right:8px">${n} ${cs[j].toFixed(2)}</span>`:'').join(''):'–'}}
+function runCalc(r,c){const f=num(r[0]),raw=concs(r),[h2,air,co,ch4,co2]=useConcs(r);
+if(![f,co2,ch4,co].every(isFinite))return null;const Fo=f,a=c.fco2,Fc=Fo*co2/100,Fm=Fo*ch4/100,Fco=Fo*co/100,cons=a-Fc;
+const all=raw;return{X:cons/a,S:Fm/cons,SC:Fco/cons,Y:Fm/a,CB:(Fc+Fm+Fco)/a,XH:isFinite(h2)&&c.fh2>0?1-Fo*h2/100/c.fh2:NaN,SUM:all.every(isFinite)?all.reduce((x,y)=>x+y,0)/100:NaN}}
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:NaN;
+const sd=a=>{if(a.length<2)return NaN;const m=mean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
+function slope(xs,ys){const n=xs.length;if(n<2)return NaN;const mx=mean(xs),my=mean(ys);let a=0,b=0;for(let i=0;i<n;i++){a+=(xs[i]-mx)*(ys[i]-my);b+=(xs[i]-mx)**2}return a/b}
+function ensure(c){for(const t of c.times){const k=key(t);data[k]=data[k]||[];while(data[k].length<c.n)data[k].push(['','','','','',''])}}
+
+/* ---------- 描画 ---------- */
+let res=[],ev={};
+function build(){const c=cond();ensure(c);
+$('th').innerHTML=`<tr><th style="text-align:left">経過時間</th>${c.n>1?'<th>回</th>':''}<th>出口流量<br>[mL/min]</th>${inHead()}<th>CO₂転化率<br>[%]</th><th>CH₄選択率<br>[%]</th><th>CO選択率<br>[%]</th><th>CH₄収率<br>[%]</th><th>H₂転化率<br>[%]</th><th>炭素収支<br>[%]</th><th>5成分合計<br>[%]（規格化前）</th><th>平衡到達度<br>[%]</th></tr>`;
+const tb=$('tbl');[...tb.tBodies].forEach(b=>b.remove());
+c.times.forEach(t=>{const k=key(t),b=document.createElement('tbody');b.className='grp';b.dataset.t=k;let h='';
+for(let i=0;i<c.n;i++){const r=data[k][i];
+h+=`<tr data-i="${i}">${i===0?`<td class="tm" rowspan="${c.n>1?c.n+1:1}">${t} h</td>`:''}${c.n>1?`<td>${i+1}</td>`:''}${[0,1,2,3,4,5].map(j=>`<td><input type="number" step="any" inputmode="decimal" data-j="${j}" value="${esc(r[j]??'')}" aria-label="${t} h ${i+1}回目 ${COLS[j]}"></td>`).join('')}${inMode==='area'||norm?'<td class=\"conv\" data-o=\"conv\"></td>':''}<td class="hi" data-o="X"></td><td data-o="S"></td><td data-o="SC"></td><td data-o="Y"></td><td data-o="XH"></td><td data-o="CB"></td><td data-o="SUM"></td><td data-o="A"></td></tr>`}
+if(c.n>1)h+=`<tr class="avg"><td>平均</td><td data-a="f"></td><td colspan="${inMode==='area'||norm?6:5}" class="k" data-a="n" style="text-align:left"></td><td class="hi" data-a="X"></td><td data-a="S"></td><td data-a="SC"></td><td data-a="Y"></td><td data-a="XH"></td><td data-a="CB"></td><td data-a="SUM"></td><td data-a="A"></td></tr>`;
+b.innerHTML=h;tb.appendChild(b)});update()}
+function update(){const c=cond();
+$('der').innerHTML=[['全流量',`${isFinite(c.ft)?c.ft.toFixed(1):'–'} mL/min`],['H₂/CO₂',isFinite(c.r)?c.r.toFixed(2):'–'],['WHSV',c.mcat>0&&isFinite(c.whsv)?`${Math.round(c.whsv).toLocaleString()} mL g⁻¹ h⁻¹`:'–'],['平衡転化率',`${pct(c.Xeq)} %`],['測定点',`${c.times.length} 点 × ${c.n} 回`]].map(([a,b])=>`<span>${a} <b>${b}</b></span>`).join('');
+res=[];const warns=new Set();
+for(const b of $('tbl').tBodies){const k=b.dataset.t,t=num(k),runs=[];
+[...b.rows].forEach(tr=>{if(tr.classList.contains('avg'))return;const i=+tr.dataset.i,o=runCalc(data[k][i],c);runs.push(o);if(norm&&!o&&[0,3,4,5].every(j=>isFinite(num(data[k][i][j]))))warns.add('norm');
+for(const td of (convCell(tr,data[k][i]),tr.querySelectorAll('[data-o]:not([data-o=conv])'))){const q=td.dataset.o,v=q==='A'?(o?o.X/c.Xeq:NaN):(o?o[q]:NaN);td.textContent=pct(v,q==='SC'?2:1);
+const bad=((q==='CB'||q==='SUM')&&isFinite(v)&&Math.abs(v-1)>0.05)||(q==='A'&&v>1.02);td.classList.toggle('bad',bad);if(bad)warns.add(q)}});
+const ok=runs.filter(Boolean),A={t,n:ok.length,f:mean(data[k].slice(0,c.n).map(r=>num(r[0])).filter(isFinite))};
+for(const q of['X','S','SC','Y','CB','XH','SUM']){const v=ok.map(o=>o[q]).filter(isFinite);A[q]=mean(v);A[q+'sd']=sd(v)}
+A.A=A.X/c.Xeq;res.push(A);
+const av=b.querySelector('.avg');if(av){const pm=(q,d=1)=>isFinite(A[q])?pct(A[q],d)+(isFinite(A[q+'sd'])?` ± ${pct(A[q+'sd'],d)}`:''):'–';
+av.querySelector('[data-a=f]').textContent=isFinite(A.f)?A.f.toFixed(1):'–';av.querySelector('[data-a=n]').textContent=`n = ${A.n}`;
+for(const q of['X','S','Y'])av.querySelector(`[data-a=${q}]`).textContent=pm(q);av.querySelector('[data-a=SC]').textContent=pm('SC',2);
+av.querySelector('[data-a=CB]').textContent=pm('CB');av.querySelector('[data-a=XH]').textContent=pm('XH');av.querySelector('[data-a=SUM]').textContent=pm('SUM');av.querySelector('[data-a=A]').textContent=pct(A.A)}}
+/* 評価 */
+const v=res.filter(a=>isFinite(a.X));ev={n:v.length};
+if(v.length){ev.X0=v[0].X;ev.t0=v[0].t;ev.Xf=v[v.length-1].X;ev.tf=v[v.length-1].t;ev.ret=ev.Xf/ev.X0;ev.slope=slope(v.map(a=>a.t),v.map(a=>a.X));ev.icpt=mean(v.map(a=>a.X))-ev.slope*mean(v.map(a=>a.t));
+ev.Xm=mean(v.map(a=>a.X));ev.Ym0=v[0].Y;ev.Yf=v[v.length-1].Y;ev.Sm=mean(v.map(a=>a.S).filter(isFinite));const cb=v.map(a=>a.CB).filter(isFinite);ev.CBm=mean(cb);ev.CBmin=cb.length?Math.min(...cb):NaN;ev.CBmax=cb.length?Math.max(...cb):NaN}
+$('ret').textContent=isFinite(ev.ret)?pct(ev.ret)+' %':'–';
+const rows=[['初期 CO₂転化率',isFinite(ev.X0)?`${pct(ev.X0)} %（${ev.t0} h）`:'–'],['最終 CO₂転化率',isFinite(ev.Xf)?`${pct(ev.Xf)} %（${ev.tf} h）`:'–'],
+['劣化速度（直線近似）',isFinite(ev.slope)?`${(ev.slope*100).toFixed(2)} %pt/h`:'–'],['平均 CO₂転化率',isFinite(ev.Xm)?`${pct(ev.Xm)} %`:'–'],
+['CH₄収率 初期 → 最終',isFinite(ev.Yf)?`${pct(ev.Ym0)} → ${pct(ev.Yf)} %`:'–'],['平均 CH₄選択率',isFinite(ev.Sm)?`${pct(ev.Sm)} %`:'–'],
+['炭素収支の範囲',isFinite(ev.CBmin)?`${pct(ev.CBmin)} – ${pct(ev.CBmax)} %`:'–'],['平衡転化率',`${pct(c.Xeq)} %`]];
+$('sum').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+let w='';if(inMode==='area'&&!calOK())w=`「検量線」タブで GC ${gc} の ${needCal().map(c=>GCC.find(x=>x[0]===c)[1]).join('・')} の傾きを入れて。`;else if(warns.has('norm'))w='規格化には5成分すべての値が必要。H₂・Air が空欄の測定は計算されない（規格化なしに切り替えると CO・CH₄・CO₂ だけで計算できる）。';else if(!c.times.length)w='試験時間・測定間隔を確認して（間隔は正の値、点数は100以下）。';
+else if(warns.has('A'))w='平衡転化率を超えた測定がある（赤字）。流量・GC検量線・入力値を確認して。';
+else if(warns.has('CB'))w='炭素収支か5成分合計が95–105 %から外れた測定がある（赤字）。流量測定・漏れ・GC注入量・検量線を確認して。';
+$('msg').textContent=w;$('sample').style.display=usedSample?'':'none';draw();formula();persist()}
+
+const s=$('s');
+function draw(){const W=s.clientWidth,H=s.clientHeight;if(!W)return;const c=cond(),sm=W<520;
+const pts=res.filter(p=>isFinite(p[view]));const tmax=c.times.length?c.times[c.times.length-1]:6,t0=-tmax*0.03,t1=tmax*1.03||1;
+let lo,hi;if(view==='CB'){lo=0.8;hi=1.2}else{const vals=pts.flatMap(p=>[p[view]-(p[view+'sd']||0),p[view]+(p[view+'sd']||0)]);if((view==='X'||view==='Y')&&isFinite(c.Xeq))vals.push(c.Xeq);
+lo=vals.length?Math.min(...vals):0;hi=vals.length?Math.max(...vals):1;const sp=Math.max(hi-lo,0.05);lo=Math.max(0,Math.floor((lo-sp*0.25)*20)/20);hi=Math.min(1.05,Math.ceil((hi+sp*0.15)*20)/20)}
+const m={l:sm?40:52,r:14,t:20,b:sm?36:44},iw=W-m.l-m.r,ih=H-m.t-m.b,xs=t=>m.l+(t-t0)/(t1-t0)*iw,ys=v=>m.t+(1-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo))*ih;
+let q='';const gstep=[0.01,0.02,0.05,0.1,0.2].find(k=>(hi-lo)/k<=6)||0.2;
+for(let v=Math.ceil(lo/gstep-1e-9)*gstep;v<=hi+1e-9;v+=gstep)q+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${ys(v)+4}" fill="var(--mute)" font-size="13" text-anchor="end">${Math.round(v*100)}</text>`;
+const st=[0.25,0.5,1,2,5,10,24].find(k=>tmax/k<=(sm?6:12))||24;for(let t=0;t<=tmax+1e-9;t+=st)q+=`<text x="${xs(t)}" y="${H-m.b+18}" fill="var(--mute)" font-size="13" text-anchor="middle">${+t.toFixed(2)}</text>`;
+q+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">経過時間 [h]</text><text x="${m.l+6}" y="${m.t-5}" fill="var(--ink)" font-size="14">${{X:'CO₂転化率',Y:'CH₄収率',S:'CH₄選択率',CB:'炭素収支'}[view]} [%]（${c.temp} °C）</text>`;
+const eqOn=(view==='X'||view==='Y')&&isFinite(c.Xeq);
+if(eqOn)q+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(c.Xeq)}" y2="${ys(c.Xeq)}" stroke="var(--c2)" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+const fitOn=view==='X'&&isFinite(ev.slope);
+if(fitOn)q+=`<line x1="${xs(0)}" x2="${xs(tmax)}" y1="${ys(ev.icpt)}" y2="${ys(ev.icpt+ev.slope*tmax)}" stroke="#9a9a9a" stroke-width="2"/>`;
+if(pts.length>1)q+=`<path d="${pts.map((p,i)=>(i?'L':'M')+xs(p.t)+' '+ys(p[view])).join('')}" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-opacity=".6"/>`;
+for(const p of pts){const e=p[view+'sd'];if(isFinite(e)){const a=ys(p[view]-e),b=ys(p[view]+e),x=xs(p.t);q+=`<path d="M${x} ${a}V${b}M${x-5} ${a}h10M${x-5} ${b}h10" stroke="var(--c1)" stroke-width="1.5"/>`}
+q+=`<circle cx="${xs(p.t)}" cy="${ys(p[view])}" r="5.5" fill="var(--c1)" stroke="var(--bg)" stroke-width="2"><title>${p.t} h: ${pct(p[view])} %</title></circle>`}
+s.innerHTML=q;$('lg').innerHTML=`<span><i style="background:var(--c1)"></i>実測（流量法）</span>`+(fitOn?`<span><i class="ln" style="background:#9a9a9a"></i>直線近似（${(ev.slope*100).toFixed(2)} %pt/h）</span>`:'')+(eqOn?`<span><i class="ln" style="background:var(--c2)"></i>平衡CO₂転化率 ${pct(c.Xeq)} %</span>`:'')}
+function formula(){$('fx').innerHTML=(inMode==='area'?calFx(gc):'')+(norm?'<p class="eq">規格化：y<sub>i</sub>′ = y<sub>i</sub> × 100 / (y<sub>H2</sub> + y<sub>Air</sub> + y<sub>CO</sub> + y<sub>CH4</sub> + y<sub>CO2</sub>)　（以下の y<sub>i</sub> は規格化後の値）</p>':'')+`
+<p class="eq">F<sub>i,out</sub> = F<sub>out</sub> × y<sub>i</sub> / 100</p>
+<p class="eq">CO<sub>2</sub>転化率 X = (F<sub>CO2,in</sub> − F<sub>CO2,out</sub>) / F<sub>CO2,in</sub></p>
+<p class="eq">CH<sub>4</sub>選択率 S = F<sub>CH4,out</sub> / (F<sub>CO2,in</sub> − F<sub>CO2,out</sub>)</p>
+<p class="eq">CH<sub>4</sub>収率 Y = F<sub>CH4,out</sub> / F<sub>CO2,in</sub> = X × S</p>
+<p class="eq">炭素収支 = (F<sub>CO2</sub> + F<sub>CH4</sub> + F<sub>CO</sub>)<sub>out</sub> / F<sub>CO2,in</sub></p>
+<p class="eq">H<sub>2</sub>転化率 = (F<sub>H2,in</sub> − F<sub>H2,out</sub>) / F<sub>H2,in</sub></p>
+<p class="eq">5成分合計 = y<sub>H2</sub> + y<sub>Air</sub> + y<sub>CO</sub> + y<sub>CH4</sub> + y<sub>CO2</sub>（100 %に近いかの確認）</p>`}
+
+/* ---------- 操作 ---------- */
+function syncOpts(){for(const b of $('norm').children)b.setAttribute('aria-pressed',b.dataset.v===(norm?'1':'0'));for(const b of $('inmode').children)b.setAttribute('aria-pressed',b.dataset.v===inMode);for(const b of $('gc').children)b.setAttribute('aria-pressed',b.dataset.v===gc);$('gc').hidden=inMode!=='area'}
+$('inmode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.v===inMode)return;inMode=b.dataset.v;syncOpts();build()});
+$('norm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||(b.dataset.v==='1')===norm)return;norm=b.dataset.v==='1';syncOpts();build()});
+$('gc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dataset.v===gc)return;gc=b.dataset.v;syncOpts();update()});
+window.addEventListener('calchange',update);
+$('view').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;view=b.dataset.v;for(const x of $('view').children)x.setAttribute('aria-pressed',x===b);draw()});
+let bt;$('cond').addEventListener('input',e=>{if(['t1','dt','nrep'].includes(e.target.id)){clearTimeout(bt);bt=setTimeout(build,300)}else update()});
+$('tbl').addEventListener('input',e=>{const t=e.target,tr=t.closest('tr'),b=t.closest('tbody');if(!tr||t.dataset.j==null)return;data[b.dataset.t][+tr.dataset.i][+t.dataset.j]=t.value;usedSample=false;update()});
+let armed=false;$('clr').addEventListener('click',()=>{if(!armed){armed=true;$('clr').textContent='本当に消す？もう一度押す';setTimeout(()=>{armed=false;$('clr').textContent='測定値を全消去'},3000);return}
+armed=false;$('clr').textContent='測定値を全消去';data={};usedSample=false;build()});
+$('pasteGo').addEventListener('click',()=>{const c=cond();const lines=$('paste').value.trim().split(/\r?\n/).map(l=>l.split(/\t|,/).map(x=>x.trim())).filter(a=>isFinite(parseFloat(a[0])));
+if(!lines.length){$('msg').textContent='数値の行が見つからなかった';return}if(usedSample)data={};ensure(c);const cnt={};let skip=0;const ks=c.times.map(key);
+for(const a of lines){const k=key(parseFloat(a[0]));if(!ks.includes(k)){skip++;continue}cnt[k]=cnt[k]||0;if(cnt[k]>=c.n){skip++;continue}data[k][cnt[k]++]=[1,2,3,4,5,6].map(j=>a[j]??'')}
+usedSample=false;$('paste').value='';build();if(skip)$('msg').textContent=`${skip} 行は経過時間が設定にないか回数を超えたので入れなかった`});
+$('copy').addEventListener('click',async()=>{let t=['経過時間[h]','n','出口流量[mL/min]','X[%]','S_CH4[%]','S_CO[%]','Y_CH4[%]','炭素収支[%]','平衡到達度[%]'].join('\t')+'\n';
+for(const A of res)t+=[A.t,A.n,isFinite(A.f)?A.f.toFixed(2):'',...['X','S','SC','Y','CB','A'].map(q=>isFinite(A[q])?+(A[q]*100).toFixed(3):'')].join('\t')+'\n';
+try{await navigator.clipboard.writeText(t);$('xmsg').textContent='コピーした（Excelにそのまま貼れる、単位は%）'}catch(e){$('xmsg').textContent='コピーできなかった'}});
+
+/* ---------- Excel ---------- */
+const JP={name:'MS PGothic',size:11},EN={name:'Times New Roman',size:11};
+const loadX=()=>window.ExcelJS?Promise.resolve():new Promise((ok,ng)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';sc.onload=ok;sc.onerror=ng;document.head.appendChild(sc)});
+function styleHead(ws){ws.getRow(1).eachCell(c=>{c.font={...JP,bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8E8E8'}};c.border={bottom:{style:'thin'}};c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}]}
+const fontOf=v=>typeof v==='number'||(v&&v.formula)?EN:JP;
+const F=(formula,result)=>({formula,result:isFinite(result)?result:''});
+let dl=null;
+$('xlsx').addEventListener('click',async()=>{const btn=$('xlsx');btn.disabled=true;$('xmsg').textContent='Excelファイルを作成中…';
+try{await loadX();const c=cond(),wb=new ExcelJS.Workbook();
+const w1=wb.addWorksheet('反応条件');w1.addRow(['項目','値','単位']);
+const C=[['反応温度',c.temp,'°C'],['CO₂ 流量',c.fco2,'mL/min'],['H₂ 流量',c.fh2,'mL/min'],['全流量',F('SUM(B3:B4)',c.ft),'mL/min'],
+['H₂/CO₂ 比',F('B4/B3',c.r),'–'],['触媒質量',c.mcat,'g'],['WHSV',F('B5*60/B7',c.whsv),'mL g⁻¹ h⁻¹'],['反応圧力',c.pr,'bar'],
+['平衡 CO₂転化率',c.Xeq,'–'],['試験時間',c.t1,'h'],['測定間隔',c.dt,'h'],['計算方法','流量法（出口流量 × GC）',''],['触媒名・メモ',c.memo||'',''],
+['平衡計算の前提','理想気体・気相のみ・炭素析出なし（NIST Chemistry WebBook, Shomate式）',''],['作成日時',new Date().toLocaleString('ja-JP'),'']];
+const cs=C.length+2;C.push(['入力値',inMode==='area'?'ピーク面積':'mol%',''],['使用GC',inMode==='area'?'GC '+gc:'–',''],['検量線の形',inMode==='area'?calFormText(gc):'–',''],
+...GCC.flatMap(([cc,nm])=>{const[a,b]=calAB(gc,cc);return[[nm+' 傾き',inMode==='area'&&isFinite(a)?a:null,''],[nm+' 切片',inMode==='area'?b:null,'']]}),['検量線メモ',inMode==='area'?CAL[gc].memo||'':'',''],['規格化',norm?'あり（5成分の合計を100 %に規格化）':'なし','']);
+for(const r of C){const row=w1.addRow(r);row.eachCell(x=>{x.font=fontOf(x.value)})}
+w1.getColumn(1).width=24;w1.getColumn(2).width=20;w1.getColumn(3).width=14;styleHead(w1);w1.getRow(1).height=20;
+w1.getCell('B5').numFmt='0.0';w1.getCell('B6').numFmt='0.00';w1.getCell('B8').numFmt='#,##0';w1.getCell('B10').numFmt='0.0%';
+const P="'反応条件'!",FC=P+'$B$3',XEQ=P+'$B$10';
+const w2=wb.addWorksheet('測定データ');
+w2.addRow(['経過時間 [h]','回','出口流量 [mL/min]',...GCC.map(([,nm])=>nm+(inMode==='area'?' 面積':' 入力 [%]')),...GCC.map(([,nm])=>nm+' [%]'),...GCC.map(([,nm])=>nm+' 規格化後 [%]'),'CO₂転化率','CH₄選択率','CO選択率','CH₄収率','H₂転化率','炭素収支','5成分合計（規格化前）']);
+let n=2;const ranges=[];
+for(const t of c.times){const k=key(t),start=n;
+for(let i=0;i<c.n;i++){const r=data[k][i].map(num),o=runCalc(data[k][i],c)||{};let f;
+const cR=j=>{const col='DEFGH'[j];if(inMode!=='area')return `IF(${col}${n}="","",${col}${n})`;const ra=P+'$B$'+(cs+3+2*j),rb=P+'$B$'+(cs+4+2*j);return CAL[gc].form==='area'?`IF(${col}${n}="","",IF(${col}${n}<=0,0,MAX(0,(${col}${n}-${rb})/${ra})))`:`IF(${col}${n}="","",IF(${col}${n}<=0,0,MAX(0,${ra}*${col}${n}+${rb})))`};
+const cvv=concs(data[k][i]),cf=[0,1,2,3,4].map(j=>F(`IFERROR(${cR(j)},"")`,cvv[j])),nvv=useConcs(data[k][i]),nf=[0,1,2,3,4].map(j=>{const col='IJKLM'[j];return F(norm?`IF(COUNT(I${n}:M${n})<5,"",${col}${n}/SUM(I${n}:M${n})*100)`:`IF(${col}${n}="","",${col}${n})`,nvv[j])});
+{const gd=`OR(C${n}="",P${n}="",Q${n}="",R${n}="")`,Fo=`C${n}/100`,FH=P+'$B$4';
+f=[`IF(${gd},"",1-${Fo}*R${n}/${FC})`,`IF(${gd},"",${Fo}*Q${n}/(${FC}-${Fo}*R${n}))`,`IF(${gd},"",${Fo}*P${n}/(${FC}-${Fo}*R${n}))`,`IF(${gd},"",${Fo}*Q${n}/${FC})`,`IF(OR(${gd},N${n}=""),"",1-${Fo}*N${n}/${FH})`,`IF(${gd},"",${Fo}*(P${n}+Q${n}+R${n})/${FC})`,`IF(COUNT(I${n}:M${n})<5,"",SUM(I${n}:M${n})/100)`]}
+const row=w2.addRow([t,i+1,...r.map(x=>isFinite(x)?x:null),...cf,...nf,...f.map((x,j)=>x?F(x,o[['X','S','SC','Y','XH','CB','SUM'][j]]):'')]);
+row.eachCell((x,j)=>{x.font=fontOf(x.value);if(j>=19)x.numFmt=j===21?'0.00%':'0.0%';else if(j>=9||j===3||inMode!=='area')x.numFmt='0.00'});n++}
+ranges.push([t,start,n-1])}
+[12,6,12,11,11,11,11,11,9,9,9,9,9,10,10,10,10,10,11,11,11,11,11,11,13].forEach((wd,j)=>w2.getColumn(j+1).width=wd);styleHead(w2);
+const w3=wb.addWorksheet('時間変化');const D="'測定データ'!";
+w3.addRow(['経過時間 [h]','n','出口流量 [mL/min]','CO₂転化率','CO₂転化率 SD','CH₄選択率','CO選択率','CH₄収率','炭素収支','平衡到達度','H₂転化率','5成分合計']);
+ranges.forEach(([t,a,b],idx)=>{const A=res[idx]||{},m=idx+2,rg=col=>`${D}${col}${a}:${col}${b}`;
+const av=(col,v)=>F(`IFERROR(AVERAGE(${rg(col)}),"")`,v);
+const row=w3.addRow([t,F(`COUNT(${rg('S')})`,A.n),av('C',A.f),av('S',A.X),F(`IF(B${m}>1,STDEV(${rg('S')}),"")`,A.Xsd),av('T',A.S),av('U',A.SC),av('V',A.Y),av('X',A.CB),F(`IFERROR(D${m}/${XEQ},"")`,A.A),av('W',A.XH),av('Y',A.SUM)]);
+row.eachCell((x,j)=>{x.font=fontOf(x.value);if(j===3)x.numFmt='0.0';else if(j>=4)x.numFmt=j===7?'0.00%':'0.0%'})});
+[12,6,13,11,11,11,11,11,11,11,11,11].forEach((wd,j)=>w3.getColumn(j+1).width=wd);styleHead(w3);
+const L=ranges.length+1,TX=`'時間変化'!`,Dr=`${TX}D2:D${L}`,Ar=`${TX}A2:A${L}`,Hr=`${TX}H2:H${L}`;
+const first=r=>`INDEX(${r},MATCH(TRUE,INDEX(ISNUMBER(${r}),0),0))`,last=r=>`LOOKUP(2,1/ISNUMBER(${r}),${r})`;
+const w4=wb.addWorksheet('耐久性評価');w4.addRow(['項目','値','説明']);
+const E=[['初期 CO₂転化率',F(`IFERROR(${first(Dr)},"")`,ev.X0),'データのある最初の時点'],['最終 CO₂転化率',F(`IFERROR(${last(Dr)},"")`,ev.Xf),'データのある最後の時点'],
+['活性維持率',F('IFERROR(B3/B2,"")',ev.ret),'最終 ÷ 初期'],['劣化速度 [%pt/h]',F(`IFERROR(SLOPE(${Dr},${Ar})*100,"")`,ev.slope*100),'転化率を経過時間に直線近似した傾き'],
+['平均 CO₂転化率',F(`IFERROR(AVERAGE(${Dr}),"")`,ev.Xm),'全時点の平均'],['初期 CH₄収率',F(`IFERROR(${first(Hr)},"")`,ev.Ym0),''],['最終 CH₄収率',F(`IFERROR(${last(Hr)},"")`,ev.Yf),''],
+['平衡 CO₂転化率',F(XEQ,c.Xeq),'反応条件シートより']];
+for(const r of E){const row=w4.addRow(r);row.eachCell(x=>{x.font=fontOf(x.value)})}
+['B2','B3','B4','B6','B7','B8','B9'].forEach(a=>w4.getCell(a).numFmt='0.0%');w4.getCell('B5').numFmt='0.00';
+w4.getColumn(1).width=22;w4.getColumn(2).width=14;w4.getColumn(3).width=36;styleHead(w4);w4.getRow(1).height=20;
+richify(wb);const buf=await wb.xlsx.writeBuffer(),d=new Date(),z=x=>String(x).padStart(2,'0');
+const fn=`methanation_durability_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.xlsx`;
+const where=await saveXlsx(fn,buf);$('xmsg').textContent=where}
+catch(e){const k=e&&e.code;$('xmsg').textContent=k==='declined'?'保存をキャンセルした':k==='rate_limited'?'少し待ってからもう一度押して':k==='host_unavailable'?'このアプリでは保存できない。ブラウザかPCで開いて':k?'ファイル保存が使えなかった。「推移の表をコピー」を使って':'Excel作成に失敗した（ライブラリを読み込めなかった可能性）'}
+finally{btn.disabled=false}});
+(async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}})();
+
+syncOpts();build();const ro=new ResizeObserver(draw);ro.observe(s);
+})();
+</script>
+<script>
+/* ---------- 平衡計算 ---------- */
+(()=>{
+const R=8.314462618e-3;
+const SH={
+CO2:[[1200,24.99735,55.18696,-33.69137,7.948387,-0.136638,-403.6075,228.2431,-393.5224],[6000,58.16639,2.720074,-0.492289,0.038844,-6.447293,-425.9186,263.6125,-393.5224]],
+CH4:[[1300,-0.703029,108.4773,-42.52157,5.862788,0.678565,-76.84376,158.7163,-74.8731],[6000,85.81217,11.26467,-2.114146,0.13819,-26.42221,-153.5327,224.4143,-74.8731]],
+H2O:[[1700,30.092,6.832514,6.793435,-2.53448,0.082139,-250.881,223.3967,-241.8264]],
+H2:[[1000,33.066178,-11.363417,11.432816,-2.772874,-0.158558,-9.980797,172.707974,0],[2500,18.563083,12.257357,-2.859786,0.268238,1.97799,-1.147438,156.288133,0]],
+CO:[[1300,25.56759,6.09613,4.054656,-2.671301,0.131021,-118.0089,227.3665,-110.5271]]};
+function gh(sp,T){const L=SH[sp];let p=L[L.length-1];for(const q of L){if(T<=q[0]){p=q;break}}
+const[,A,B,C,D,E,F,G,H]=p,t=T/1000;const dH=A*t+B*t*t/2+C*t**3/3+D*t**4/4-E/t+F-H;
+const s=A*Math.log(t)+B*t+C*t*t/2+D*t**3/3-E/(2*t*t)+G;const Hf=L[0][8]+dH;return[Hf-T*s/1000,Hf]}
+function thermo(T){const a=x=>gh(x,T);
+const G1=a('CH4')[0]+2*a('H2O')[0]-a('CO2')[0]-4*a('H2')[0],G2=a('CO')[0]+a('H2O')[0]-a('CO2')[0]-a('H2')[0];
+const H1=a('CH4')[1]+2*a('H2O')[1]-a('CO2')[1]-4*a('H2')[1],H2=a('CO')[1]+a('H2O')[1]-a('CO2')[1]-a('H2')[1];
+return{G1,G2,H1,H2,l1:-G1/(R*T),l2:-G2/(R*T)}}
+function solve(T,P,r,ine){const th=thermo(T),e=1e-14;
+const inner=x1=>{let lo=0,hi=Math.min(1-x1,r-4*x1);for(let i=0;i<80;i++){const x2=(lo+hi)/2;
+const f=Math.log((x2+e)*(2*x1+x2)/((1-x1-x2+e)*(r-4*x1-x2+e)))-th.l2;f>0?hi=x2:lo=x2}return(lo+hi)/2};
+let lo=0,hi=Math.min(1,r/4),x2=0;
+for(let i=0;i<80;i++){const x1=(lo+hi)/2;x2=inner(x1);const N=1+r+ine-2*x1;
+const f=Math.log((x1+e)*(2*x1+x2)**2*N*N/((1-x1-x2+e)*(r-4*x1-x2+e)**4*P*P))-th.l1;f>0?hi=x1:lo=x1}
+const x1=(lo+hi)/2;x2=inner(x1);const N=1+r+ine-2*x1,X=x1+x2;
+const n={CO2:1-x1-x2,H2:r-4*x1-x2,CH4:x1,H2O:2*x1+x2,CO:x2,'不活性':ine};
+const y={};for(const k in n)y[k]=Math.max(n[k],0)/N;
+return{X,S:X>1e-9?x1/X:1,CO:X>1e-9?x2/X:0,Y:x1,y,th}}
+
+const $=id=>document.getElementById('eq-'+id),cols=['#111111','#6e6e6e','#b0b0b0'];
+const fmt=(v,d=1)=>(v*100).toFixed(d)+' %';
+let mode='X',data=[],st={};
+const lab={X:'CO₂転化率',S:'CH₄選択率',Y:'CH₄収率',CO:'CO選択率'};
+function read(){const tmin=+$('tmin').value,tmax=+$('tmax').value,r=+$('r').value,ine=Math.max(0,+$('ine').value||0);
+const ps=$('ps').value.split(/[,、\s]+/).map(Number).filter(v=>v>0).slice(0,3);
+let w='';if(!(tmax>tmin))w='温度の上限は下限より大きくして。';else if(tmin<25)w='25 °C 未満は Shomate 式の適用範囲外なので 25 °C 以上にして。';
+else if(!(r>0))w='H₂/CO₂ 比は正の値にして。';else if(!ps.length)w='圧力を1つ以上入れて（例：1, 10）。';
+$('warn').textContent=w;if(w)return null;return{tmin,tmax,r,ine,ps,tsel:+$('tsel').value}}
+function compute(){const c=read();if(!c)return;st=c;data=c.ps.map(P=>{const pts=[];
+for(let i=0;i<=130;i++){const Tc=c.tmin+(c.tmax-c.tmin)*i/130;pts.push({Tc,...solve(Tc+273.15,P,c.r,c.ine)})}return{P,pts}});
+$('lg').innerHTML=data.map((d,i)=>`<span><i style="background:${cols[i]}"></i>${d.P} bar</span>`).join('');
+draw();side()}
+const s=$('s');
+function draw(){if(!data.length)return;const W=s.clientWidth,H=s.clientHeight,sm=W<520;
+const m={l:sm?40:56,r:16,t:30,b:sm?38:46},iw=W-m.l-m.r,ih=H-m.t-m.b;
+const xs=T=>m.l+(T-st.tmin)/(st.tmax-st.tmin)*iw,ys=v=>m.t+(1-v)*ih;
+let g='';for(let v=0;v<=1.0001;v+=0.2)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${ys(v)+4}" fill="var(--mute)" font-size="13" text-anchor="end">${Math.round(v*100)}</text>`;
+const step=niceStep(st.tmax-st.tmin,sm?4:8);for(let T=Math.ceil(st.tmin/step)*step;T<=st.tmax;T+=step)
+g+=`<line x1="${xs(T)}" x2="${xs(T)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${xs(T)}" y="${H-m.b+18}" fill="var(--mute)" font-size="13" text-anchor="middle">${T}</text>`;
+g+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">温度 [°C]</text>`;
+g+=`<text x="${m.l}" y="${m.t-12}" fill="var(--ink)" font-size="14">${lab[mode]} [%]</text>`;
+data.forEach((d,i)=>{g+=`<path d="${d.pts.map((p,j)=>(j?'L':'M')+xs(p.Tc).toFixed(1)+' '+ys(p[mode]).toFixed(1)).join('')}" fill="none" stroke="${cols[i]}" stroke-width="2.5"/>`});
+const ts=st.tsel;if(ts>=st.tmin&&ts<=st.tmax){g+=`<line x1="${xs(ts)}" x2="${xs(ts)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)" stroke-opacity=".6"/>`;
+data.forEach((d,i)=>{const v=solve(ts+273.15,d.P,st.r,st.ine)[mode];g+=`<circle cx="${xs(ts)}" cy="${ys(v)}" r="5" fill="${cols[i]}" stroke="var(--bg)" stroke-width="2"/>`})}
+s.innerHTML=g;s.onclick=ev=>{const b=s.getBoundingClientRect(),T=st.tmin+(ev.clientX-b.left-m.l)/iw*(st.tmax-st.tmin);
+if(T>=st.tmin&&T<=st.tmax){$('tsel').value=Math.round(T);st.tsel=Math.round(T);draw();side()}}}
+function niceStep(span,n){const raw=span/n,p=10**Math.floor(Math.log10(raw));return[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw)}
+function side(){const T=st.tsel,P=st.ps[0],res=solve(T+273.15,P,st.r,st.ine),th=res.th;
+$('selhead').textContent=`${T} °C, ${P} bar, H₂/CO₂ = ${st.r}（先頭の圧力）`;$('bigv').textContent=fmt(res.X);
+$('phd').textContent=`${P} bar`;
+const rows=[['CH₄選択率',fmt(res.S)],['CH₄収率',fmt(res.Y)],['CO選択率',fmt(res.CO,2)],
+['ΔᵣG° Sabatier',th.G1.toFixed(1)+' kJ/mol'],['ΔᵣH° Sabatier',th.H1.toFixed(1)+' kJ/mol'],['ΔᵣG° 逆シフト',th.G2.toFixed(1)+' kJ/mol'],
+['log₁₀K Sabatier',(th.l1/Math.LN10).toFixed(2)],['log₁₀K 逆シフト',(th.l2/Math.LN10).toFixed(2)]];
+$('tb').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const nm={CO2:'CO₂',H2:'H₂',CH4:'CH₄',H2O:'H₂O',CO:'CO','不活性':'不活性'};
+$('tb2').innerHTML=Object.entries(res.y).filter(([k,v])=>k!=='不活性'||st.ine>0).map(([k,v])=>`<tr><td>${nm[k]}</td><td>${v.toFixed(4)}</td></tr>`).join('')}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;
+for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);draw()});
+$('f').addEventListener('input',()=>{clearTimeout(window._t);window._t=setTimeout(compute,150)});
+$('f').addEventListener('submit',e=>e.preventDefault());
+/* ---- 記録 ---- */
+let rec=[];try{rec=JSON.parse(localStorage.getItem('meth_rec')||'[]')}catch(e){rec=[]}
+const saveRec=()=>{try{localStorage.setItem('meth_rec',JSON.stringify(rec))}catch(e){}};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderRec(){$('rcount').textContent=rec.length?`（${rec.length}件）`:'';$('empty').style.display=rec.length?'none':'';
+$('rt').style.display=rec.length?'':'none';
+$('rb').innerHTML=rec.map((q,i)=>`<tr><td>${i+1}</td><td style="text-align:left">${esc(q.memo)}</td><td>${q.T}</td><td>${q.P}</td><td>${q.r}</td><td>${q.ine}</td><td>${fmt(q.X)}</td><td>${fmt(q.S)}</td><td>${fmt(q.Y)}</td><td>${fmt(q.CO,2)}</td><td>${q.y.CH4.toFixed(4)}</td><td><button type="button" data-i="${i}" aria-label="${i+1}行目を削除">×</button></td></tr>`).join('')}
+$('add').addEventListener('click',()=>{if(!read())return;const memo=$('memo').value.trim();
+for(const P of st.ps){const r=solve(st.tsel+273.15,P,st.r,st.ine);rec.push({memo,T:st.tsel,P,r:st.r,ine:st.ine,X:r.X,S:r.S,Y:r.Y,CO:r.CO,y:r.y,G1:r.th.G1,G2:r.th.G2,H1:r.th.H1})}
+saveRec();renderRec();$('cmsg').textContent=`${st.tsel} °C の結果を圧力${st.ps.length}条件ぶん追加した`});
+$('rb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;rec.splice(+b.dataset.i,1);saveRec();renderRec()});
+let armed=false;$('clr').addEventListener('click',()=>{if(!rec.length)return;if(!armed){armed=true;$('clr').textContent='本当に消す？もう一度押す';setTimeout(()=>{armed=false;$('clr').textContent='記録を全消去'},3000);return}
+armed=false;$('clr').textContent='記録を全消去';rec=[];saveRec();renderRec();$('cmsg').textContent='記録を消去した'});
+
+/* ---- CSV ---- */
+$('copy').addEventListener('click',async()=>{let csv='P_bar,T_C,X_CO2,S_CH4,Y_CH4,S_CO,y_CO2,y_H2,y_CH4,y_H2O,y_CO\n';
+for(const d of data)for(const p of d.pts)csv+=[d.P,p.Tc.toFixed(1),p.X,p.S,p.Y,p.CO,p.y.CO2,p.y.H2,p.y.CH4,p.y.H2O,p.y.CO].map(v=>+v.toPrecision(6)).join(',')+'\n';
+try{await navigator.clipboard.writeText(csv);$('cmsg').textContent='温度掃引の結果をコピーした（Excelに貼り付け可）'}catch(e){$('cmsg').textContent='コピーできなかった'}});
+
+/* ---- Excel ---- */
+const JP={name:'MS PGothic',size:11},EN={name:'Times New Roman',size:11};
+function loadExcelJS(){return window.ExcelJS?Promise.resolve():new Promise((ok,ng)=>{const sc=document.createElement('script');
+sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';sc.onload=ok;sc.onerror=ng;document.head.appendChild(sc)})}
+function sheet(wb,name,head,rows,fmts){const ws=wb.addWorksheet(name);ws.addRow(head);
+ws.getRow(1).eachCell(c=>{c.font={...JP,bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE8E8E8'}};c.border={bottom:{style:'thin'}};c.alignment={horizontal:'center'}});
+for(const r of rows){const row=ws.addRow(r);row.eachCell((c,j)=>{c.font=typeof c.value==='number'?EN:JP;if(fmts[j-1])c.numFmt=fmts[j-1]})}
+ws.columns.forEach((c,j)=>{c.width=Math.max(10,String(head[j]).length*2+2)});ws.views=[{state:'frozen',ySplit:1}];return ws}
+let dl=null;
+$('xlsx').addEventListener('click',async()=>{const b=$('xlsx');b.disabled=true;$('cmsg').textContent='Excelファイルを作成中…';
+try{await loadExcelJS();const wb=new ExcelJS.Workbook();wb.creator='メタネーション平衡計算';
+const pc='0.0%',p2='0.00%',y4='0.0000';
+sheet(wb,'記録',['#','メモ','温度 [°C]','圧力 [bar]','H₂/CO₂','不活性/CO₂','CO₂転化率','CH₄選択率','CH₄収率','CO選択率','y(CO₂)','y(H₂)','y(CH₄)','y(H₂O)','y(CO)','ΔrG° Sabatier [kJ/mol]','ΔrH° Sabatier [kJ/mol]','ΔrG° 逆シフト [kJ/mol]'],
+rec.map((q,i)=>[i+1,q.memo,q.T,q.P,q.r,q.ine,q.X,q.S,q.Y,q.CO,q.y.CO2,q.y.H2,q.y.CH4,q.y.H2O,q.y.CO,+q.G1.toFixed(2),+q.H1.toFixed(2),+q.G2.toFixed(2)]),
+[0,0,0,0,0,0,pc,pc,pc,p2,y4,y4,y4,y4,y4,'0.00','0.00','0.00']);
+const sw=[];for(const d of data)for(const p of d.pts)sw.push([d.P,+p.Tc.toFixed(1),p.X,p.S,p.Y,p.CO,p.y.CO2,p.y.H2,p.y.CH4,p.y.H2O,p.y.CO]);
+sheet(wb,'温度掃引',['圧力 [bar]','温度 [°C]','CO₂転化率','CH₄選択率','CH₄収率','CO選択率','y(CO₂)','y(H₂)','y(CH₄)','y(H₂O)','y(CO)'],sw,['0','0.0',pc,pc,pc,p2,y4,y4,y4,y4,y4]);
+sheet(wb,'計算条件',['項目','値'],[['温度範囲 [°C]',`${st.tmin} – ${st.tmax}`],['H₂/CO₂ 比',st.r],['不活性/CO₂ 比',st.ine],['圧力 [bar]',st.ps.join(', ')],
+['反応','CO₂ + 4H₂ ⇄ CH₄ + 2H₂O / CO₂ + H₂ ⇄ CO + H₂O'],['前提','理想気体・気相のみ・炭素析出なし'],['熱力学データ','NIST Chemistry WebBook, Shomate式'],['作成日時',new Date().toLocaleString('ja-JP')]],[]).getColumn(2).width=50;
+richify(wb);const buf=await wb.xlsx.writeBuffer();const d=new Date(),z=n=>String(n).padStart(2,'0');
+const fn=`methanation_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.xlsx`;
+const where=await saveXlsx(fn,buf);$('cmsg').textContent=where}
+catch(e){const c=e&&e.code;$('cmsg').textContent=c==='declined'?'保存をキャンセルした':c==='rate_limited'?'少し待ってからもう一度押して':c==='host_unavailable'?'このアプリでは保存できない。ブラウザかPCで開いて':
+c?'ファイル保存が使えなかった。「CSVでコピー」を使って':'Excel作成に失敗した（ライブラリを読み込めなかった可能性）'}
+finally{b.disabled=false}});
+(async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}})();
+
+renderRec();
+const ro=new ResizeObserver(draw);ro.observe(s);compute();
+})();
+</script>
+</body>
+</html>
