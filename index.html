@@ -168,6 +168,7 @@ td.hi{color:var(--c1)}
 <button type="button" data-v="Y" aria-pressed="false">CH<sub>4</sub>収率</button>
 <button type="button" data-v="S" aria-pressed="false">CH<sub>4</sub>選択率</button>
 <button type="button" data-v="CB" aria-pressed="false">炭素収支</button>
+<button type="button" data-v="ALL" aria-pressed="false">3つ重ねて表示</button>
 </div>
 <div class="fig"><svg id="td-s" role="img" aria-label="温度ごとの平均値と平衡値の比較図"></svg></div>
 <div class="legend" id="td-lg"></div>
@@ -232,6 +233,7 @@ td.hi{color:var(--c1)}
 <button type="button" data-v="Y" aria-pressed="false">CH<sub>4</sub>収率</button>
 <button type="button" data-v="S" aria-pressed="false">CH<sub>4</sub>選択率</button>
 <button type="button" data-v="CB" aria-pressed="false">炭素収支</button>
+<button type="button" data-v="ALL" aria-pressed="false">3つ重ねて表示</button>
 </div>
 <div class="fig"><svg id="du-s" role="img" aria-label="経過時間に対する推移"></svg></div>
 <div class="legend" id="du-lg"></div>
@@ -333,6 +335,14 @@ td.hi{color:var(--c1)}
 </main>
 <script>
 /* ---------- 共通：タブ・保存・デスクトップ ---------- */
+/* ---------- グラフの系列スタイル ---------- */
+const SLAB={X:'CO₂転化率',S:'CH₄選択率',Y:'CH₄収率',CB:'炭素収支'};
+const SSTY={one:{shape:'circle',fill:'var(--c1)',dash:''},X:{shape:'circle',fill:'#111111',dash:''},S:{shape:'square',fill:'#ffffff',dash:'6 4'},Y:{shape:'tri',fill:'#8a8a8a',dash:'2 3'}};
+function mkr(st,x,y,tip,r=6){const t=`<title>${tip}</title>`,sw=`stroke="#111111" stroke-width="1.6"`;
+if(st.shape==='square')return `<rect x="${x-r+0.5}" y="${y-r+0.5}" width="${2*r-1}" height="${2*r-1}" fill="${st.fill}" ${sw}>${t}</rect>`;
+if(st.shape==='tri')return `<path d="M${x} ${y-r-1}L${x+r+0.5} ${y+r-1.5}L${x-r-0.5} ${y+r-1.5}Z" fill="${st.fill}" ${sw}>${t}</path>`;
+return `<circle cx="${x}" cy="${y}" r="${r}" fill="${st.fill}" stroke="var(--bg)" stroke-width="2">${t}</circle>`}
+const swatch=st=>`<svg width="34" height="14" viewBox="0 0 34 14" style="vertical-align:-2px;margin-right:6px" aria-hidden="true"><line x1="1" x2="33" y1="7" y2="7" stroke="#111111" stroke-width="1.5"${st.dash?` stroke-dasharray="${st.dash}"`:''}/>${mkr(st,17,7,'',4.5).replace('<title></title>','')}</svg>`;
 /* ---------- 検量線（GC A / GC B） ---------- */
 const GCC=[['H2','H₂'],['Air','Air'],['CO','CO'],['CH4','CH₄'],['CO2','CO₂']];
 const CALDEF=()=>({form:'conc',memo:'',H2:{a:'',b:''},Air:{a:'',b:''},CO:{a:'',b:''},CH4:{a:'',b:''},CO2:{a:'',b:''}});
@@ -487,17 +497,19 @@ const s=$('s');
 function draw(){const W=s.clientWidth,H=s.clientHeight;if(!W)return;const c=cond(),sm=W<520;
 const pts=res.filter(p=>isFinite(p[view]));let t0=c.temps.length?c.temps[0]:250,t1=c.temps.length?c.temps[c.temps.length-1]:500;const pad=Math.max(15,(t1-t0)*0.06);t0-=pad;t1+=pad;
 const vmax=view==='CB'?1.2:1.05,vmin=view==='CB'?0.8:0;
-const m={l:sm?40:52,r:14,t:18,b:sm?36:44},iw=W-m.l-m.r,ih=H-m.t-m.b,xs=T=>m.l+(T-t0)/(t1-t0)*iw,ys=v=>m.t+(1-(Math.max(vmin,Math.min(vmax,v))-vmin)/(vmax-vmin))*ih;
+const m={l:sm?40:52,r:14,t:34,b:sm?36:44},iw=W-m.l-m.r,ih=H-m.t-m.b,xs=T=>m.l+(T-t0)/(t1-t0)*iw,ys=v=>m.t+(1-(Math.max(vmin,Math.min(vmax,v))-vmin)/(vmax-vmin))*ih;
 let q='';const gs=view==='CB'?[0.8,0.9,1,1.1,1.2]:[0,0.2,0.4,0.6,0.8,1];
 for(const v of gs)q+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${ys(v)+4}" fill="var(--mute)" font-size="13" text-anchor="end">${Math.round(v*100)}</text>`;
 const st=[10,20,25,50,100,200].find(k=>(t1-t0)/k<=(sm?5:9))||200;for(let T=Math.ceil(t0/st)*st;T<=t1;T+=st)q+=`<text x="${xs(T)}" y="${H-m.b+18}" fill="var(--mute)" font-size="13" text-anchor="middle">${T}</text>`;
-q+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">温度 [°C]</text><text x="${m.l+6}" y="${m.t+14}" fill="var(--ink)" font-size="14">${{X:'CO₂転化率',Y:'CH₄収率',S:'CH₄選択率',CB:'炭素収支'}[view]} [%]（平均 ± 標準偏差）</text>`;
-const eqOn=(view==='X'||view==='Y')&&c.r>0&&c.pr>0;
+q+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">温度 [°C]</text><text x="${m.l}" y="${m.t-14}" fill="var(--ink)" font-size="14">${view==='ALL'?'CO₂転化率・CH₄選択率・CH₄収率':SLAB[view]} [%]（平均 ± 標準偏差）</text>`;
+const eqOn=(view==='X'||view==='Y'||view==='ALL')&&c.r>0&&c.pr>0;
 if(eqOn){let d='';for(let i=0;i<=80;i++){const T=t0+(t1-t0)*i/80;d+=(i?'L':'M')+xs(T).toFixed(1)+' '+ys(eqX(T,c.pr,c.r,c.ine||0)).toFixed(1)}q+=`<path d="${d}" fill="none" stroke="var(--c2)" stroke-width="2.5" stroke-dasharray="6 4"/>`}
-if(pts.length>1)q+=`<path d="${pts.map((p,i)=>(i?'L':'M')+xs(p.T)+' '+ys(p[view])).join('')}" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-opacity=".6"/>`;
-for(const p of pts){const e=p[view+'sd'];if(isFinite(e)){const a=ys(p[view]-e),b=ys(p[view]+e),x=xs(p.T);q+=`<path d="M${x} ${a}V${b}M${x-6} ${a}h12M${x-6} ${b}h12" stroke="var(--c1)" stroke-width="1.5"/>`}
-q+=`<circle cx="${xs(p.T)}" cy="${ys(p[view])}" r="6" fill="var(--c1)" stroke="var(--bg)" stroke-width="2"><title>${p.T} °C: ${pct(p[view])} %</title></circle>`}
-s.innerHTML=q;$('lg').innerHTML=`<span><i style="background:var(--c1)"></i>実測の平均 ± 標準偏差（流量法）</span>`+(eqOn?`<span><i class="ln" style="background:var(--c2)"></i>平衡CO₂転化率（${esc(c.pr)} bar, H₂/CO₂ = ${c.r.toFixed(2)}）</span>`:'')}
+const SER=view==='ALL'?['X','S','Y']:[view];
+for(const key of SER){const P=res.filter(p=>isFinite(p[key])),sty=view==='ALL'?SSTY[key]:SSTY.one;
+if(P.length>1)q+=`<path d="${P.map((p,i)=>(i?'L':'M')+xs(p.T)+' '+ys(p[key])).join('')}" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-opacity=".7"${sty.dash?` stroke-dasharray="${sty.dash}"`:''}/>`;
+for(const p of P){const e=p[key+'sd'];if(isFinite(e)){const a=ys(p[key]-e),b=ys(p[key]+e),x=xs(p.T);q+=`<path d="M${x} ${a}V${b}M${x-6} ${a}h12M${x-6} ${b}h12" stroke="var(--c1)" stroke-width="1.3"/>`}
+q+=mkr(sty,xs(p.T),ys(p[key]),`${p.T} °C ${SLAB[key]}: ${pct(p[key])} %`)}}
+s.innerHTML=q;$('lg').innerHTML=(view==='ALL'?SER.map(k=>`<span>${swatch(SSTY[k])}${SLAB[k]}</span>`).join('')+'<span>平均 ± 標準偏差（流量法）</span>':`<span><i style="background:var(--c1)"></i>実測の平均 ± 標準偏差（流量法）</span>`)+(eqOn?`<span><i class="ln" style="background:var(--c2)"></i>平衡CO₂転化率（${esc(c.pr)} bar, H₂/CO₂ = ${c.r.toFixed(2)}）</span>`:'')}
 function formula(){$('fx').innerHTML=(inMode==='area'?calFx(gc):'')+(norm?'<p class="eq">規格化：y<sub>i</sub>′ = y<sub>i</sub> × 100 / (y<sub>H2</sub> + y<sub>Air</sub> + y<sub>CO</sub> + y<sub>CH4</sub> + y<sub>CO2</sub>)　（以下の y<sub>i</sub> は規格化後の値）</p>':'')+`
 <p class="eq">F<sub>i,out</sub> = F<sub>out</sub> × y<sub>i</sub> / 100</p>
 <p class="eq">CO<sub>2</sub>転化率 X = (F<sub>CO2,in</sub> − F<sub>CO2,out</sub>) / F<sub>CO2,in</sub></p>
@@ -670,22 +682,23 @@ $('msg').textContent=w;$('sample').style.display=usedSample?'':'none';draw();for
 
 const s=$('s');
 function draw(){const W=s.clientWidth,H=s.clientHeight;if(!W)return;const c=cond(),sm=W<520;
-const pts=res.filter(p=>isFinite(p[view]));const tmax=c.times.length?c.times[c.times.length-1]:6,t0=-tmax*0.03,t1=tmax*1.03||1;
-let lo,hi;if(view==='CB'){lo=0.8;hi=1.2}else{const vals=pts.flatMap(p=>[p[view]-(p[view+'sd']||0),p[view]+(p[view+'sd']||0)]);if((view==='X'||view==='Y')&&isFinite(c.Xeq))vals.push(c.Xeq);
+const SER=view==='ALL'?['X','S','Y']:[view];const pts=res.filter(p=>SER.some(k=>isFinite(p[k])));const tmax=c.times.length?c.times[c.times.length-1]:6,t0=-tmax*0.03,t1=tmax*1.03||1;
+let lo,hi;if(view==='CB'){lo=0.8;hi=1.2}else{const vals=pts.flatMap(p=>SER.flatMap(k=>isFinite(p[k])?[p[k]-(p[k+'sd']||0),p[k]+(p[k+'sd']||0)]:[]));if((view==='X'||view==='Y'||view==='ALL')&&isFinite(c.Xeq))vals.push(c.Xeq);
 lo=vals.length?Math.min(...vals):0;hi=vals.length?Math.max(...vals):1;const sp=Math.max(hi-lo,0.05);lo=Math.max(0,Math.floor((lo-sp*0.25)*20)/20);hi=Math.min(1.05,Math.ceil((hi+sp*0.15)*20)/20)}
 const m={l:sm?40:52,r:14,t:20,b:sm?36:44},iw=W-m.l-m.r,ih=H-m.t-m.b,xs=t=>m.l+(t-t0)/(t1-t0)*iw,ys=v=>m.t+(1-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo))*ih;
 let q='';const gstep=[0.01,0.02,0.05,0.1,0.2].find(k=>(hi-lo)/k<=6)||0.2;
 for(let v=Math.ceil(lo/gstep-1e-9)*gstep;v<=hi+1e-9;v+=gstep)q+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${ys(v)+4}" fill="var(--mute)" font-size="13" text-anchor="end">${Math.round(v*100)}</text>`;
 const st=[0.25,0.5,1,2,5,10,24].find(k=>tmax/k<=(sm?6:12))||24;for(let t=0;t<=tmax+1e-9;t+=st)q+=`<text x="${xs(t)}" y="${H-m.b+18}" fill="var(--mute)" font-size="13" text-anchor="middle">${+t.toFixed(2)}</text>`;
-q+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">経過時間 [h]</text><text x="${m.l+6}" y="${m.t-5}" fill="var(--ink)" font-size="14">${{X:'CO₂転化率',Y:'CH₄収率',S:'CH₄選択率',CB:'炭素収支'}[view]} [%]（${c.temp} °C）</text>`;
-const eqOn=(view==='X'||view==='Y')&&isFinite(c.Xeq);
+q+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">経過時間 [h]</text><text x="${m.l+6}" y="${m.t-5}" fill="var(--ink)" font-size="14">${view==='ALL'?'CO₂転化率・CH₄選択率・CH₄収率':SLAB[view]} [%]（${c.temp} °C）</text>`;
+const eqOn=(view==='X'||view==='Y'||view==='ALL')&&isFinite(c.Xeq);
 if(eqOn)q+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(c.Xeq)}" y2="${ys(c.Xeq)}" stroke="var(--c2)" stroke-width="2.5" stroke-dasharray="6 4"/>`;
 const fitOn=view==='X'&&isFinite(ev.slope);
 if(fitOn)q+=`<line x1="${xs(0)}" x2="${xs(tmax)}" y1="${ys(ev.icpt)}" y2="${ys(ev.icpt+ev.slope*tmax)}" stroke="#9a9a9a" stroke-width="2"/>`;
-if(pts.length>1)q+=`<path d="${pts.map((p,i)=>(i?'L':'M')+xs(p.t)+' '+ys(p[view])).join('')}" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-opacity=".6"/>`;
-for(const p of pts){const e=p[view+'sd'];if(isFinite(e)){const a=ys(p[view]-e),b=ys(p[view]+e),x=xs(p.t);q+=`<path d="M${x} ${a}V${b}M${x-5} ${a}h10M${x-5} ${b}h10" stroke="var(--c1)" stroke-width="1.5"/>`}
-q+=`<circle cx="${xs(p.t)}" cy="${ys(p[view])}" r="5.5" fill="var(--c1)" stroke="var(--bg)" stroke-width="2"><title>${p.t} h: ${pct(p[view])} %</title></circle>`}
-s.innerHTML=q;$('lg').innerHTML=`<span><i style="background:var(--c1)"></i>実測（流量法）</span>`+(fitOn?`<span><i class="ln" style="background:#9a9a9a"></i>直線近似（${(ev.slope*100).toFixed(2)} %pt/h）</span>`:'')+(eqOn?`<span><i class="ln" style="background:var(--c2)"></i>平衡CO₂転化率 ${pct(c.Xeq)} %</span>`:'')}
+for(const key of SER){const P=res.filter(p=>isFinite(p[key])),sty=view==='ALL'?SSTY[key]:SSTY.one;
+if(P.length>1)q+=`<path d="${P.map((p,i)=>(i?'L':'M')+xs(p.t)+' '+ys(p[key])).join('')}" fill="none" stroke="var(--c1)" stroke-width="1.5" stroke-opacity=".7"${sty.dash?` stroke-dasharray="${sty.dash}"`:''}/>`;
+for(const p of P){const e=p[key+'sd'];if(isFinite(e)){const a=ys(p[key]-e),b=ys(p[key]+e),x=xs(p.t);q+=`<path d="M${x} ${a}V${b}M${x-5} ${a}h10M${x-5} ${b}h10" stroke="var(--c1)" stroke-width="1.3"/>`}
+q+=mkr(sty,xs(p.t),ys(p[key]),`${p.t} h ${SLAB[key]}: ${pct(p[key])} %`,5.5)}}
+s.innerHTML=q;$('lg').innerHTML=(view==='ALL'?SER.map(k=>`<span>${swatch(SSTY[k])}${SLAB[k]}</span>`).join(''):`<span><i style="background:var(--c1)"></i>実測（流量法）</span>`)+(fitOn?`<span><i class="ln" style="background:#9a9a9a"></i>直線近似（${(ev.slope*100).toFixed(2)} %pt/h）</span>`:'')+(eqOn?`<span><i class="ln" style="background:var(--c2)"></i>平衡CO₂転化率 ${pct(c.Xeq)} %</span>`:'')}
 function formula(){$('fx').innerHTML=(inMode==='area'?calFx(gc):'')+(norm?'<p class="eq">規格化：y<sub>i</sub>′ = y<sub>i</sub> × 100 / (y<sub>H2</sub> + y<sub>Air</sub> + y<sub>CO</sub> + y<sub>CH4</sub> + y<sub>CO2</sub>)　（以下の y<sub>i</sub> は規格化後の値）</p>':'')+`
 <p class="eq">F<sub>i,out</sub> = F<sub>out</sub> × y<sub>i</sub> / 100</p>
 <p class="eq">CO<sub>2</sub>転化率 X = (F<sub>CO2,in</sub> − F<sub>CO2,out</sub>) / F<sub>CO2,in</sub></p>
