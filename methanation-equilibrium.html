@@ -83,7 +83,7 @@ a{color:var(--c3)}
 <aside>
 <div class="k" id="selhead"></div>
 <div class="big" id="bigv"></div>
-<div class="k">CO<sub>2</sub>転化率（平衡）</div>
+<div class="k" id="biglab">CO<sub>2</sub>転化率（平衡）</div>
 <table><thead><tr><th>指標</th><th id="phd">値</th></tr></thead><tbody id="tb"></tbody></table>
 <table><thead><tr><th>成分</th><th>モル分率 y<sub>i</sub></th></tr></thead><tbody id="tb2"></tbody></table>
 <p style="margin:14px 0 0"><button type="button" class="btn pri" id="add">この条件を記録に追加</button></p>
@@ -195,21 +195,23 @@ g+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anch
 g+=`<text x="${m.l+4}" y="${m.t+14}" fill="var(--ink)" font-size="14">${lab[mode]} [%]</text>`;
 data.forEach((d,i)=>{g+=`<path d="${d.pts.map((p,j)=>(j?'L':'M')+xs(p.Tc).toFixed(1)+' '+ys(p[mode]).toFixed(1)).join('')}" fill="none" stroke="${cols[i]}" stroke-width="2.5"/>`});
 const ts=st.tsel;if(ts>=st.tmin&&ts<=st.tmax){g+=`<line x1="${xs(ts)}" x2="${xs(ts)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)" stroke-opacity=".6"/>`;
-data.forEach((d,i)=>{const v=solve(ts+273.15,d.P,st.r,st.ine)[mode];g+=`<circle cx="${xs(ts)}" cy="${ys(v)}" r="5" fill="${cols[i]}" stroke="var(--bg)" stroke-width="2"/>`})}
+const lb=data.map((d,i)=>{const v=solve(ts+273.15,d.P,st.r,st.ine)[mode];g+=`<circle cx="${xs(ts)}" cy="${ys(v)}" r="5" fill="${cols[i]}" stroke="var(--bg)" stroke-width="2"/>`;return{i,v,y:ys(v)}}).sort((a,b)=>a.y-b.y);
+if(lb.length)lb[0].y=Math.max(lb[0].y,m.t+12);for(let k=1;k<lb.length;k++)if(lb[k].y-lb[k-1].y<15)lb[k].y=lb[k-1].y+15;const ov=lb.length?lb[lb.length-1].y-(H-m.b-4):0;if(ov>0)lb.forEach(o=>o.y-=ov);
+const lr=xs(ts)>W-m.r-90;for(const o of lb)g+=`<text x="${xs(ts)+(lr?-10:10)}" y="${o.y+4}" fill="${cols[o.i]}" font-size="13" font-weight="600" text-anchor="${lr?'end':'start'}" paint-order="stroke" stroke="var(--panel,#f4f4f4)" stroke-width="4">${(o.v*100).toFixed(mode==='CO'?2:1)} %</text>`}
 s.innerHTML=g;s.onclick=ev=>{const b=s.getBoundingClientRect(),T=st.tmin+(ev.clientX-b.left-m.l)/iw*(st.tmax-st.tmin);
 if(T>=st.tmin&&T<=st.tmax){$('tsel').value=Math.round(T);st.tsel=Math.round(T);draw();side()}}}
 function niceStep(span,n){const raw=span/n,p=10**Math.floor(Math.log10(raw));return[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw)}
 function side(){const T=st.tsel,P=st.ps[0],res=solve(T+273.15,P,st.r,st.ine),th=res.th;
-$('selhead').textContent=`${T} ℃, ${P} bar, H₂/CO₂ = ${st.r}（先頭の圧力）`;$('bigv').textContent=fmt(res.X);
+$('selhead').textContent=`${T} ℃, ${P} bar, H₂/CO₂ = ${st.r}（先頭の圧力）`;$('bigv').textContent=fmt(res[mode],mode==='CO'?2:1);$('biglab').textContent=lab[mode]+'（平衡）';
 $('phd').textContent=`${P} bar`;
-const rows=[['CH₄選択率',fmt(res.S)],['CH₄収率',fmt(res.Y)],['CO選択率',fmt(res.CO,2)],
+const rows=[...['X','S','Y','CO'].filter(k=>k!==mode).map(k=>[lab[k],fmt(res[k],k==='CO'?2:1)]),
 ['ΔᵣG° Sabatier',th.G1.toFixed(1)+' kJ/mol'],['ΔᵣH° Sabatier',th.H1.toFixed(1)+' kJ/mol'],['ΔᵣG° 逆シフト',th.G2.toFixed(1)+' kJ/mol'],
 ['log₁₀K Sabatier',(th.l1/Math.LN10).toFixed(2)],['log₁₀K 逆シフト',(th.l2/Math.LN10).toFixed(2)]];
 $('tb').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
 const nm={CO2:'CO₂',H2:'H₂',CH4:'CH₄',H2O:'H₂O',CO:'CO','不活性':'不活性'};
 $('tb2').innerHTML=Object.entries(res.y).filter(([k,v])=>k!=='不活性'||st.ine>0).map(([k,v])=>`<tr><td>${nm[k]}</td><td>${v.toFixed(4)}</td></tr>`).join('')}
 $('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;
-for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);draw()});
+for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);draw();side()});
 $('f').addEventListener('input',()=>{clearTimeout(window._t);window._t=setTimeout(compute,150)});
 $('f').addEventListener('submit',e=>e.preventDefault());
 /* ---- 記録 ---- */
