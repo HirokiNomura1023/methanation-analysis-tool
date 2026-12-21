@@ -36,7 +36,7 @@ CO<sub>2</sub>メタネーション実験のデータ解析ツール。ブラウ
 - CH<sub>4</sub>収率 Y = F<sub>CH4,out</sub> / F<sub>CO2,in</sub>
 - H<sub>2</sub>転化率 = (F<sub>H2,in</sub> − F<sub>H2,out</sub>) / F<sub>H2,in</sub>
 - 炭素収支 = (F<sub>CO2</sub> + F<sub>CH4</sub> + F<sub>CO</sub>)<sub>out</sub> / F<sub>CO2,in</sub>
-- 平衡転化率：理想気体・気相のみ・炭素析出なし。Sabatier 反応と逆シフト反応の同時平衡
+- 平衡転化率：理想気体・気相のみ・炭素析出なし。Sabatier 反応と逆シフト反応の同時平衡（物質収支・平衡定数・前提の式は「平衡計算」タブ下部の「計算の前提と計算式」に記載、クリックで開閉）
 
 ## 注意
 
