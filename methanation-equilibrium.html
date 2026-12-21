@@ -108,39 +108,26 @@ a{color:var(--c3)}
 
 <div class="band notes">
 <details><summary><h2 style="display:inline">計算の前提と計算式</h2> <span class="k">クリックで開閉</span></summary>
-<h3 class="nh">① 考える反応（2本の独立反応を連立）</h3>
-<p class="eq">Sabatier：CO<sub>2</sub> + 4H<sub>2</sub> ⇄ CH<sub>4</sub> + 2H<sub>2</sub>O　Δ<sub>r</sub>H°<sub>298</sub> = −165.0 kJ mol<sup>−1</sup></p>
-<p class="eq">逆シフト（RWGS）：CO<sub>2</sub> + H<sub>2</sub> ⇄ CO + H<sub>2</sub>O　Δ<sub>r</sub>H°<sub>298</sub> = +41.2 kJ mol<sup>−1</sup></p>
-<p>CO メタネーション（CO + 3H<sub>2</sub> ⇄ CH<sub>4</sub> + H<sub>2</sub>O）はこの2本の線形結合なので含まれる。</p>
-<h3 class="nh">② 熱力学データ（Shomate式、t = T/1000）</h3>
-<p class="eq">C<sub>p</sub>° = A + Bt + Ct<sup>2</sup> + Dt<sup>3</sup> + E/t<sup>2</sup></p>
-<p class="eq">H°(T) − H°<sub>298</sub> = At + Bt<sup>2</sup>/2 + Ct<sup>3</sup>/3 + Dt<sup>4</sup>/4 − E/t + F − H</p>
-<p class="eq">S°(T) = A ln t + Bt + Ct<sup>2</sup>/2 + Dt<sup>3</sup>/3 − E/(2t<sup>2</sup>) + G</p>
-<p class="eq">Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>[H°<sub>i</sub>(T) − TS°<sub>i</sub>(T)]、 K°(T) = exp[−Δ<sub>r</sub>G°(T)/(RT)]、 R = 8.314 J K<sup>−1</sup> mol<sup>−1</sup></p>
-<p>ν<sub>i</sub>：化学量論係数（生成物を正、反応物を負）。A〜H は NIST Chemistry WebBook の値（H<sub>2</sub>O(g) は 500 K 未満を外挿）。検算：298 K で Sabatier の Δ<sub>r</sub>G° = −113.5 kJ mol<sup>−1</sup>、Δ<sub>r</sub>H° = −165.0 kJ mol<sup>−1</sup>。</p>
-<p>参考（手計算の近似、Δ<sub>r</sub>C<sub>p</sub>一定）：Δ<sub>r</sub>H°(T) = Δ<sub>r</sub>H°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub>(T − 298.15)、Δ<sub>r</sub>S°(T) = Δ<sub>r</sub>S°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub> ln(T/298.15)。Δ<sub>r</sub>C<sub>p</sub> = Σν<sub>i</sub>C<sub>p,i</sub> で、C<sub>p</sub>（298〜700 K の代表値, J K<sup>−1</sup> mol<sup>−1</sup>）は CO<sub>2</sub> 44.6、H<sub>2</sub> 29.3、CH<sub>4</sub> 46.3、H<sub>2</sub>O(g) 35.2、CO 29.8。Sabatier：46.3 + 2×35.2 − 44.6 − 4×29.3 = −45.1、逆シフト：29.8 + 35.2 − 44.6 − 29.3 = −8.9。このツールはこの近似を使わず Shomate 式で計算している。</p>
-<h3 class="nh">③ 物質収支（CO<sub>2</sub> 1 mol 基準、H<sub>2</sub>/CO<sub>2</sub> 比 = r、不活性/CO<sub>2</sub> 比 = n<sub>inert</sub>）</h3>
-<p class="eq">n(CO<sub>2</sub>) = 1 − ξ<sub>1</sub> − ξ<sub>2</sub>、 n(H<sub>2</sub>) = r − 4ξ<sub>1</sub> − ξ<sub>2</sub>、 n(CH<sub>4</sub>) = ξ<sub>1</sub>、 n(H<sub>2</sub>O) = 2ξ<sub>1</sub> + ξ<sub>2</sub>、 n(CO) = ξ<sub>2</sub></p>
-<p class="eq">n<sub>total</sub> = 1 + r + n<sub>inert</sub> − 2ξ<sub>1</sub></p>
-<p>ξ<sub>1</sub>：Sabatier の反応進行度、ξ<sub>2</sub>：逆シフトの反応進行度。</p>
-<h3 class="nh">④ 平衡条件（理想気体）</h3>
-<p class="eq">K°<sub>1</sub> = [n(CH<sub>4</sub>)·n(H<sub>2</sub>O)<sup>2</sup>·n<sub>total</sub><sup>2</sup>] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)<sup>4</sup>] × (P/P°)<sup>−2</sup></p>
-<p class="eq">K°<sub>2</sub> = [n(CO)·n(H<sub>2</sub>O)] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)]（モル数変化なし → 圧力・希釈に依存しない）</p>
-<p>2式を入れ子二分法で連立して ξ<sub>1</sub>、ξ<sub>2</sub> を解く（外側で ξ<sub>1</sub>、内側で ξ<sub>2</sub>）。P° = 1 bar。</p>
-<p class="eq">X(CO<sub>2</sub>) = ξ<sub>1</sub> + ξ<sub>2</sub>、 S(CH<sub>4</sub>) = ξ<sub>1</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 S(CO) = ξ<sub>2</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 Y(CH<sub>4</sub>) = X × S(CH<sub>4</sub>) = ξ<sub>1</sub>、 y<sub>i</sub> = n<sub>i</sub>/n<sub>total</sub></p>
-<h3 class="nh">⑤ 前提・限界</h3>
-<p><b>1. 理想気体・気相のみ</b></p>
-<p class="eq">p<sub>i</sub> = y<sub>i</sub>P、 フガシティー係数 φ<sub>i</sub> = 1</p>
-<p>常圧付近なら妥当。30 bar など高圧では φ<sub>i</sub> ≠ 1 の影響が出始める。</p>
-<p><b>2. 炭素析出は考慮していない</b></p>
-<p class="eq">Boudouard反応：2CO ⇄ C(s) + CO<sub>2</sub>　Δ<sub>r</sub>H°<sub>298</sub> = −172.5 kJ mol<sup>−1</sup>、 K°<sub>3</sub> = (p<sub>CO<sub>2</sub></sub>/P°) / (p<sub>CO</sub>/P°)<sup>2</sup></p>
-<p class="eq">メタン分解：CH<sub>4</sub> ⇄ C(s) + 2H<sub>2</sub>　Δ<sub>r</sub>H°<sub>298</sub> = +74.8 kJ mol<sup>−1</sup>、 K°<sub>4</sub> = (p<sub>H<sub>2</sub></sub>/P°)<sup>2</sup> / (p<sub>CH<sub>4</sub></sub>/P°)</p>
-<p>判定：求めた平衡組成から反応商 Q（K° と同じ形）を計算し、Q &lt; K° なら炭素析出側に進む。H<sub>2</sub>/CO<sub>2</sub> = 4 では CO 分圧が非常に小さいのでほぼ無視できるが、H<sub>2</sub>/CO<sub>2</sub> 比が低い・高温の条件では炭素析出が起こり得る。</p>
-<p><b>3. 不活性ガス（N<sub>2</sub>、Ar など）による希釈</b></p>
-<p class="eq">n<sub>total</sub> = 1 + r + n<sub>inert</sub> − 2ξ<sub>1</sub>（④の K°<sub>1</sub> 式に入る）</p>
-<p>n<sub>total</sub> が増えると K°<sub>1</sub> を満たす ξ<sub>1</sub> が小さくなる → 希釈は Sabatier の平衡に不利（圧力を下げるのと同じ向き）。K°<sub>2</sub> は n<sub>total</sub> を含まないので直接の影響はない。</p>
-<p><b>4. 計算例</b>：1 bar、H<sub>2</sub>/CO<sub>2</sub> = 4、不活性なし、400 ℃ で X(CO<sub>2</sub>) = 85.3 %、S(CH<sub>4</sub>) = 99.5 %（上のグラフで確認できる）。</p>
-<p>出典：<a href="https://webbook.nist.gov/chemistry/">NIST Chemistry WebBook, SRD 69</a>（CO<sub>2</sub>, CH<sub>4</sub>, H<sub>2</sub>O, H<sub>2</sub>, CO の気相 Shomate パラメータ、生成エンタルピー：CO<sub>2</sub> −393.5、CO −110.5、CH<sub>4</sub> −74.8 kJ mol<sup>−1</sup>）。平衡転化率の傾向は Gao et al., RSC Adv. 2012, 2, 2358 と同様。</p>
+<h3 class="nh">① 反応</h3>
+<p class="eq">メタネーション：CO<sub>2</sub> + 4H<sub>2</sub> ⇄ CH<sub>4</sub> + 2H<sub>2</sub>O　（Δ<sub>r</sub>H°<sub>298</sub> = −165.0 kJ mol<sup>−1</sup>）</p>
+<p class="eq">逆シフト：CO<sub>2</sub> + H<sub>2</sub> ⇄ CO + H<sub>2</sub>O　（Δ<sub>r</sub>H°<sub>298</sub> = +41.2 kJ mol<sup>−1</sup>）</p>
+<h3 class="nh">② 平衡定数</h3>
+<p class="eq">K° = exp(−Δ<sub>r</sub>G°/RT)　（R = 8.314 J K<sup>−1</sup> mol<sup>−1</sup>）</p>
+<p>Δ<sub>r</sub>G° は各物質の熱力学データ（NIST の Shomate 式）から温度ごとに計算している。</p>
+<h3 class="nh">③ 物質収支（CO<sub>2</sub> 1 mol 基準）</h3>
+<p>ξ<sub>1</sub>：メタネーションで反応した CO<sub>2</sub>、ξ<sub>2</sub>：逆シフトで反応した CO<sub>2</sub>、r：H<sub>2</sub>/CO<sub>2</sub> 比、n<sub>in</sub>：不活性ガス/CO<sub>2</sub> 比</p>
+<p class="eq">CO<sub>2</sub>：1 − ξ<sub>1</sub> − ξ<sub>2</sub>　H<sub>2</sub>：r − 4ξ<sub>1</sub> − ξ<sub>2</sub>　CH<sub>4</sub>：ξ<sub>1</sub>　H<sub>2</sub>O：2ξ<sub>1</sub> + ξ<sub>2</sub>　CO：ξ<sub>2</sub></p>
+<p class="eq">合計 N = 1 + r + n<sub>in</sub> − 2ξ<sub>1</sub>、 モル分率 y<sub>i</sub> = n<sub>i</sub>/N</p>
+<h3 class="nh">④ 平衡条件（理想気体、P° = 1 bar）</h3>
+<p class="eq">K°<sub>1</sub> = <span style="white-space:nowrap">y<sub>CH<sub>4</sub></sub>y<sub>H<sub>2</sub>O</sub><sup>2</sup> / (y<sub>CO<sub>2</sub></sub>y<sub>H<sub>2</sub></sub><sup>4</sup>)</span> × (P/P°)<sup>−2</sup></p>
+<p class="eq">K°<sub>2</sub> = y<sub>CO</sub>y<sub>H<sub>2</sub>O</sub> / (y<sub>CO<sub>2</sub></sub>y<sub>H<sub>2</sub></sub>)</p>
+<p>この2式を同時に満たす ξ<sub>1</sub>、ξ<sub>2</sub> を数値計算で求める。</p>
+<h3 class="nh">⑤ 求める値</h3>
+<p class="eq">CO<sub>2</sub>転化率 X = ξ<sub>1</sub> + ξ<sub>2</sub>、 CH<sub>4</sub>選択率 S = ξ<sub>1</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 CH<sub>4</sub>収率 Y = ξ<sub>1</sub></p>
+<h3 class="nh">⑥ 前提</h3>
+<p>・理想気体として扱う（高圧ほど誤差が出る）。<br>・炭素析出（2CO ⇄ C + CO<sub>2</sub>、CH<sub>4</sub> ⇄ C + 2H<sub>2</sub>）は考えない。H<sub>2</sub>/CO<sub>2</sub> = 4 ならほぼ無視できる。<br>・不活性ガスで薄めると N が増え、圧力を下げたのと同じ向き（メタネーションに不利）になる。</p>
+<p><b>計算例</b>：1 bar、H<sub>2</sub>/CO<sub>2</sub> = 4、不活性なし、400 ℃ で X = 85.3 %、S = 99.5 %。</p>
+<p>出典：<a href="https://webbook.nist.gov/chemistry/">NIST Chemistry WebBook, SRD 69</a>（Shomate式・生成エンタルピー）。</p>
 </details>
 </div>
 

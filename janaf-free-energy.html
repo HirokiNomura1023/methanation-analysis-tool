@@ -165,51 +165,26 @@ th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;whit
 </style>
 <section class="band prem" style="padding-top:0"><div class="wrap">
   <details><summary><h2 style="display:inline">前提と計算式(CO<sub>2</sub>メタネーションの平衡計算)</h2> <span class="mut">クリックで開閉</span></summary>
-  <p class="mut">条件の例:1 atm、H<sub>2</sub>/CO<sub>2</sub> = 4、不活性ガスなし。400 ℃ で平衡CO<sub>2</sub>転化率 ≈ 85 %、CH<sub>4</sub>選択率 ≈ 99.6 %(Δ<sub>r</sub>C<sub>p</sub>一定近似による計算値)。</p>
-
-  <h3>① 考える反応(2本の独立反応を連立)</h3>
-  <p class="eq">メタネーション:CO<sub>2</sub> + 4H<sub>2</sub> ⇌ CH<sub>4</sub> + 2H<sub>2</sub>O  Δ<sub>r</sub>H°<sub>298</sub> = −164.9 kJ mol<sup>−1</sup></p>
-  <p class="eq">逆水性ガスシフト(RWGS):CO<sub>2</sub> + H<sub>2</sub> ⇌ CO + H<sub>2</sub>O  Δ<sub>r</sub>H°<sub>298</sub> = +41.2 kJ mol<sup>−1</sup></p>
-  <p>CO + 3H<sub>2</sub> ⇌ CH<sub>4</sub> + H<sub>2</sub>O は上の2本の組み合わせなので独立ではない。</p>
-
-  <h3>② 平衡定数の温度依存</h3>
-  <p class="eq">Δ<sub>r</sub>G°(T) = Δ<sub>r</sub>H°(T) − TΔ<sub>r</sub>S°(T)、 K°(T) = exp[−Δ<sub>r</sub>G°(T)/(RT)]</p>
-  <p>このツールでは JANAF の Δ<sub>f</sub>G°<sub>i</sub>(T) から Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>Δ<sub>f</sub>G°<sub>i</sub>(T) を直接求める(近似なし)。手計算で近似するときは次式(Δ<sub>r</sub>C<sub>p</sub>一定)。</p>
-  <p class="eq">Δ<sub>r</sub>H°(T) = Δ<sub>r</sub>H°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub>(T − 298.15)、 Δ<sub>r</sub>S°(T) = Δ<sub>r</sub>S°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub> ln(T/298.15)</p>
-  <p>メタネーション:Δ<sub>r</sub>S°<sub>298</sub> = −172.7 J K<sup>−1</sup> mol<sup>−1</sup>、Δ<sub>r</sub>C<sub>p</sub> ≈ −45.1 J K<sup>−1</sup> mol<sup>−1</sup>。RWGS:Δ<sub>r</sub>S°<sub>298</sub> = +42.0 J K<sup>−1</sup> mol<sup>−1</sup>、Δ<sub>r</sub>C<sub>p</sub> ≈ −8.9 J K<sup>−1</sup> mol<sup>−1</sup>。</p>
-
-  <h3>③ 物質収支(CO<sub>2</sub> 1 mol、H<sub>2</sub> 4 mol 基準。ξ<sub>1</sub>:メタネーション、ξ<sub>2</sub>:RWGS の反応進行度)</h3>
-  <p class="eq">n(CO<sub>2</sub>) = 1 − ξ<sub>1</sub> − ξ<sub>2</sub>、 n(H<sub>2</sub>) = 4 − 4ξ<sub>1</sub> − ξ<sub>2</sub>、 n(CH<sub>4</sub>) = ξ<sub>1</sub>、 n(H<sub>2</sub>O) = 2ξ<sub>1</sub> + ξ<sub>2</sub>、 n(CO) = ξ<sub>2</sub>、 n<sub>total</sub> = 5 − 2ξ<sub>1</sub> + n<sub>inert</sub></p>
-
-  <h3>④ 平衡条件(理想気体)</h3>
-  <p class="eq">K°<sub>1</sub> = [n(CH<sub>4</sub>)·n(H<sub>2</sub>O)<sup>2</sup>·n<sub>total</sub><sup>2</sup>] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)<sup>4</sup>] × (p/p°)<sup>−2</sup></p>
-  <p class="eq">K°<sub>2</sub> = [n(CO)·n(H<sub>2</sub>O)] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)](モル数変化なし → 圧力に依存しない)</p>
-  <p>2式を連立して ξ<sub>1</sub>、ξ<sub>2</sub> を数値的に解く。</p>
-  <p class="eq">X(CO<sub>2</sub>) = ξ<sub>1</sub> + ξ<sub>2</sub>、 S(CH<sub>4</sub>) = ξ<sub>1</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 Y(CH<sub>4</sub>) = ξ<sub>1</sub></p>
-
-  <h3>⑤ 前提・限界(計算式つき)</h3>
-  <p><b>1. Δ<sub>r</sub>C<sub>p</sub>一定の近似(手計算の場合)</b></p>
-  <p class="eq">Δ<sub>r</sub>C<sub>p</sub> = Σν<sub>i</sub>C<sub>p,i</sub>(ν<sub>i</sub>:生成物を正、反応物を負)</p>
-  <p>使用値(298〜700 K の代表値, J K<sup>−1</sup> mol<sup>−1</sup>):CO<sub>2</sub> 44.6、H<sub>2</sub> 29.3、CH<sub>4</sub> 46.3、H<sub>2</sub>O(g) 35.2、CO 29.8。</p>
-  <p class="eq">メタネーション:46.3 + 2×35.2 − 44.6 − 4×29.3 = −45.1  RWGS:29.8 + 35.2 − 44.6 − 29.3 = −8.9</p>
-  <p>厳密にはShomate式(NIST、t = T/1000)で温度ごとの値を使う。</p>
-  <p class="eq">C<sub>p</sub>° = A + Bt + Ct<sup>2</sup> + Dt<sup>3</sup> + E/t<sup>2</sup></p>
-  <p class="eq">H°(T) − H°<sub>298</sub> = At + Bt<sup>2</sup>/2 + Ct<sup>3</sup>/3 + Dt<sup>4</sup>/4 − E/t + F − H</p>
-  <p class="eq">S°(T) = A ln t + Bt + Ct<sup>2</sup>/2 + Dt<sup>3</sup>/3 − E/(2t<sup>2</sup>) + G</p>
-  <p class="eq">Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>[H°<sub>i</sub>(T) − TS°<sub>i</sub>(T)]</p>
-
-  <p><b>2. 炭素析出は考慮しない</b></p>
-  <p class="eq">Boudouard反応:2CO ⇌ C(s) + CO<sub>2</sub>  Δ<sub>r</sub>H°<sub>298</sub> = −172.5 kJ mol<sup>−1</sup>、 K°<sub>3</sub> = (p<sub>CO<sub>2</sub></sub>/p°) / (p<sub>CO</sub>/p°)<sup>2</sup></p>
-  <p class="eq">メタン分解:CH<sub>4</sub> ⇌ C(s) + 2H<sub>2</sub>  Δ<sub>r</sub>H°<sub>298</sub> = +74.8 kJ mol<sup>−1</sup>、 K°<sub>4</sub> = (p<sub>H<sub>2</sub></sub>/p°)<sup>2</sup> / (p<sub>CH<sub>4</sub></sub>/p°)</p>
-  <p>判定:平衡組成から反応商 Q(K° と同じ形)を計算し、Q &lt; K° なら炭素析出側に進む。H<sub>2</sub>/CO<sub>2</sub> = 4 では CO 分圧が非常に小さいので、ほぼ無視できる。</p>
-
-  <p><b>3. 不活性ガス(N<sub>2</sub>、Ar など)による希釈</b></p>
-  <p class="eq">n<sub>total</sub> = 5 − 2ξ<sub>1</sub> + n<sub>inert</sub>(④の K°<sub>1</sub> 式に代入)</p>
-  <p>n<sub>total</sub> が増えると K°<sub>1</sub> を満たす ξ<sub>1</sub> が小さくなる → 希釈はメタネーション平衡に不利。K°<sub>2</sub> は n<sub>total</sub> を含まないので直接の影響はない。</p>
-
-  <p><b>4. 理想気体</b></p>
-  <p class="eq">p<sub>i</sub> = y<sub>i</sub>p、 y<sub>i</sub> = n<sub>i</sub>/n<sub>total</sub>、 フガシティー係数 φ<sub>i</sub> = 1(1 atm 程度なら妥当)</p>
-  <p class="mut">出典:Shomate式・C<sub>p</sub>・生成エンタルピー(CO<sub>2</sub> −393.5、CO −110.5、CH<sub>4</sub> −74.8 kJ mol<sup>−1</sup>)は NIST Chemistry WebBook。平衡転化率の傾向は Gao et al., RSC Adv. 2012, 2, 2358 と同様(数値の1点ずつの照合はしていない)。</p>
+  <h3>① 反応</h3>
+  <p class="eq">メタネーション：CO<sub>2</sub> + 4H<sub>2</sub> ⇄ CH<sub>4</sub> + 2H<sub>2</sub>O　（Δ<sub>r</sub>H°<sub>298</sub> = −165.0 kJ mol<sup>−1</sup>）</p>
+  <p class="eq">逆シフト：CO<sub>2</sub> + H<sub>2</sub> ⇄ CO + H<sub>2</sub>O　（Δ<sub>r</sub>H°<sub>298</sub> = +41.2 kJ mol<sup>−1</sup>）</p>
+  <h3>② 平衡定数</h3>
+  <p class="eq">K° = exp(−Δ<sub>r</sub>G°/RT)　（R = 8.314 J K<sup>−1</sup> mol<sup>−1</sup>）</p>
+  <p>Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>Δ<sub>f</sub>G°<sub>i</sub>(T)（ν<sub>i</sub>：生成物を正、反応物を負）。このツールでは JANAF 表の Δ<sub>f</sub>G° をそのまま使う。</p>
+  <h3>③ 物質収支（CO<sub>2</sub> 1 mol 基準）</h3>
+  <p>ξ<sub>1</sub>：メタネーションで反応した CO<sub>2</sub>、ξ<sub>2</sub>：逆シフトで反応した CO<sub>2</sub>、r：H<sub>2</sub>/CO<sub>2</sub> 比、n<sub>in</sub>：不活性ガス/CO<sub>2</sub> 比</p>
+  <p class="eq">CO<sub>2</sub>：1 − ξ<sub>1</sub> − ξ<sub>2</sub>　H<sub>2</sub>：r − 4ξ<sub>1</sub> − ξ<sub>2</sub>　CH<sub>4</sub>：ξ<sub>1</sub>　H<sub>2</sub>O：2ξ<sub>1</sub> + ξ<sub>2</sub>　CO：ξ<sub>2</sub></p>
+  <p class="eq">合計 N = 1 + r + n<sub>in</sub> − 2ξ<sub>1</sub>、 モル分率 y<sub>i</sub> = n<sub>i</sub>/N</p>
+  <h3>④ 平衡条件（理想気体、P° = 1 bar）</h3>
+  <p class="eq">K°<sub>1</sub> = <span style="white-space:nowrap">y<sub>CH<sub>4</sub></sub>y<sub>H<sub>2</sub>O</sub><sup>2</sup> / (y<sub>CO<sub>2</sub></sub>y<sub>H<sub>2</sub></sub><sup>4</sup>)</span> × (P/P°)<sup>−2</sup></p>
+  <p class="eq">K°<sub>2</sub> = y<sub>CO</sub>y<sub>H<sub>2</sub>O</sub> / (y<sub>CO<sub>2</sub></sub>y<sub>H<sub>2</sub></sub>)</p>
+  <p>この2式を同時に満たす ξ<sub>1</sub>、ξ<sub>2</sub> を数値計算で求める。</p>
+  <h3>⑤ 求める値</h3>
+  <p class="eq">CO<sub>2</sub>転化率 X = ξ<sub>1</sub> + ξ<sub>2</sub>、 CH<sub>4</sub>選択率 S = ξ<sub>1</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 CH<sub>4</sub>収率 Y = ξ<sub>1</sub></p>
+  <h3>⑥ 前提</h3>
+  <p>・理想気体として扱う（高圧ほど誤差が出る）。<br>・炭素析出（2CO ⇄ C + CO<sub>2</sub>、CH<sub>4</sub> ⇄ C + 2H<sub>2</sub>）は考えない。H<sub>2</sub>/CO<sub>2</sub> = 4 ならほぼ無視できる。<br>・不活性ガスで薄めると N が増え、圧力を下げたのと同じ向き（メタネーションに不利）になる。</p>
+  <p><b>計算例</b>：1 bar、H<sub>2</sub>/CO<sub>2</sub> = 4、不活性なし、400 ℃ で X = 85.3 %、S = 99.5 %。</p>
+  <p class="mut">出典：<a href="https://janaf.nist.gov/">NIST-JANAF Thermochemical Tables</a>。計算例は「メタネーション平衡計算」（NIST Chemistry WebBook の Shomate 式）での値。</p>
 </details>
 </div></section>
 
