@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JANAF 自由エネルギー計算</title>
+<style>
+/* VOICE: 計測器のように静かで正確。研究用ツール
+   IDEA: 実験室の精密計器。読み値が大きく、針(オレンジ)が温度を指す
+   PICTURE: ΔrG°(T) の線図そのもの。温度カーソルが針
+   COLOUR/TYPE: アルミ #e9eaec + 黒 + オレンジ #ff4f00 / Times New Roman + MS Pゴシック
+   LAYOUT: 上に読み値とグラフ、横に入力。下に数表 */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f8f8f9,#1c1d20);--ink:light-dark(#111214,#e9eaec);--mut:light-dark(#585c63,#9da1a8);--line:light-dark(#c8cacf,#35373c);--acc:#ff4f00;--blue:light-dark(#2a6fdb,#6ea2ff);--teal:light-dark(#0f8b8d,#3cc4c6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Times New Roman","MS PGothic","ＭＳ Ｐゴシック","Hiragino Kaku Gothic ProN","Yu Gothic",serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:700;line-height:1.1;margin:0;text-wrap:balance}h2{font-size:19px;margin-bottom:10px}
+.mut{color:var(--mut);font-size:14px}a{color:inherit}
+button,input,select,textarea{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.4;cursor:not-allowed}button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=number]{height:40px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);width:100%}
+.fig{position:relative;min-height:360px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+.top{border-bottom:1px solid var(--line)}.top h1{font-size:clamp(28px,4vw,42px)}
+.top p{margin:8px 0 0;max-width:70ch}
+</style>
+<header class="band top"><div class="wrap">
+<h1>JANAF 自由エネルギー計算</h1>
+<p class="mut">NIST-JANAFの表(tab区切りtxt)を読み込み、反応のΔ<sub>r</sub>G°・Δ<sub>r</sub>H°・Δ<sub>r</sub>S°・平衡定数 K° を温度の関数として計算・作図する。標準状態 p° = 0.1 MPa (1 bar)。</p>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.read{display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+.big{font-size:clamp(30px,4.4vw,48px);line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:18px;color:var(--mut)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0 6px}
+.kv div{border-top:1px solid var(--line);padding-top:6px}.kv b{display:block;font-size:20px;font-weight:400;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kv span{font-size:13px;color:var(--mut)}
+.verdict{font-size:15px;margin:4px 0 0}.verdict .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.opts{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:15px;margin-top:6px}
+.opts label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}.opts input{width:18px;height:18px;accent-color:var(--acc)}
+.trng{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;margin:12px 0 0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.tin label{display:block;font-size:13px;color:var(--mut)}.tpre{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}.tpre button{font-size:15px;min-height:36px}
+.tnote{grid-column:1/-1;margin:0;font-size:13px}.tnote.ng{color:var(--acc)}
+.rname{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;font-size:16px;margin-bottom:6px}.rname i,.ct i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}.rname .req{color:var(--mut)}
+.ct{margin-top:10px;font-size:15px}.ct th:first-child,.ct td:first-child{text-align:left}.ct tbody tr{cursor:pointer}.ct tr.on td{font-weight:700}.ct caption{text-align:left;font-size:13px;color:var(--mut);padding-bottom:4px}
+.leg svg{vertical-align:middle;margin-right:6px}
+.ylab{font-size:14px;color:var(--mut);margin:10px 0 0}
+.empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mut);padding:20px;border:1px dashed var(--line);border-radius:8px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:15px;margin-top:6px}.leg i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.tsel{display:grid;grid-template-columns:1fr 110px;gap:12px;align-items:center;margin-top:12px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+</style>
+<main class="band" style="padding-top:20px"><div class="wrap main">
+<section class="panel" aria-label="計算結果">
+  <div class="rname" id="rname"></div>
+  <div class="read"><div class="big" id="bigG">Δ<sub>r</sub>G° = —</div><div class="mut" id="atT"></div></div>
+  <div class="kv" id="kv"></div>
+  <p class="verdict" id="verdict"></p>
+  <div class="scroll" id="cmp"></div>
+  <div class="seg" role="group" aria-label="グラフの種類">
+    <button data-m="G" aria-pressed="true">Δ<sub>r</sub>G° / Δ<sub>r</sub>H° / TΔ<sub>r</sub>S°</button>
+    <button data-m="K" aria-pressed="false">log<sub>10</sub> K°</button>
+    <button data-m="sp" aria-pressed="false">各物質の Δ<sub>f</sub>G°</button>
+  </div>
+  <div class="opts">
+    <label id="oH"><input type="checkbox" id="cH" checked><span>Δ<sub>r</sub>H° を表示</span></label>
+    <label id="oS"><input type="checkbox" id="cS" checked><span>TΔ<sub>r</sub>S° を表示</span></label>
+    <label><input type="checkbox" id="cC">横軸を ℃ にする</label>
+  </div>
+  <div class="trng" aria-label="温度範囲">
+    <div class="tin"><label for="tmin">下限 <span class="u"></span></label><input type="number" id="tmin" step="any"></div>
+    <div class="tin"><label for="tmax">上限 <span class="u"></span></label><input type="number" id="tmax" step="any"></div>
+    <div class="tin"><label for="step">刻み (K = ℃)</label><input type="number" id="step" min="0.1" step="any"></div>
+    <div class="tpre" id="tpre"><button data-r="298.15,1000">298–1000 K</button><button data-r="298.15,1500">298–1500 K</button><button data-r="473.15,1073.15">200–800 ℃</button><button data-r="473.15,773.15">200–500 ℃</button><button data-r="auto">データの全範囲</button></div>
+    <p class="mut tnote" id="tnote"></p>
+  </div>
+  <p class="ylab" id="ylab"></p>
+  <div class="fig" id="fig"><svg id="plot" role="img" aria-label="温度依存性のグラフ"></svg><div class="empty" id="empty">JANAFのtxtファイルを右(下)の欄にドロップすると、ここにグラフが出る</div></div>
+  <div class="leg" id="leg"></div>
+  <div class="tsel"><input type="range" id="tsl" min="298.15" max="1500" step="any" value="298.15" aria-label="温度"><input type="number" id="tnum" step="any" aria-label="温度 K"></div>
+  <div class="opts" style="margin-top:10px"><button id="png">グラフをPNG保存</button><button id="svgc">グラフをSVGでコピー</button><span class="mut" id="gmsg"></span></div>
+</section>
+
+<style>
+.drop{display:block;margin-top:4px;border:2px dashed var(--line);border-radius:8px;padding:16px;text-align:center;cursor:pointer}
+.drop.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.sp{display:grid;grid-template-columns:14px minmax(0,1fr) 84px 40px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.sp .sw{width:14px;height:14px;border-radius:3px}.sp .f{font-size:18px}.sp .n{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+.sp button{min-height:40px;padding:0;font-size:20px;line-height:1}
+.rx{display:grid;grid-template-columns:28px minmax(0,1fr) auto 40px;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;cursor:pointer}
+.rx.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 6%,transparent)}
+.rx input[type=checkbox]{width:22px;height:22px}.rx .rn{height:36px;font-size:16px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:transparent;width:100%}
+.rx .rn:hover,.rx .rn:focus{border-color:var(--line);background:var(--card)}.rx .req{font-size:15px;padding:0 8px;overflow-wrap:anywhere}.rx .ng{color:var(--acc);font-size:13px}
+.rx .ed{font-size:13px;color:var(--acc);white-space:nowrap}.rx button{min-height:36px;font-size:14px;padding:0 10px}.rx .del{font-size:20px;padding:0}
+.nul{font-size:14px;margin:10px 0 0}.bal{font-size:14px}.bal.ng{color:var(--acc)}
+.pre{display:flex;flex-wrap:wrap;gap:6px}.pre button{font-size:15px}
+.rng{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.rng label{font-size:13px;color:var(--mut)}
+details textarea{width:100%;min-height:110px;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:14px}
+.msg{font-size:14px;min-height:1.4em;margin:6px 0 0}.msg.err{color:var(--acc)}
+.ctl{display:grid;gap:18px}
+.eqf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.eqf input{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:17px;width:100%}
+.nd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.nd .f{font-size:18px}.nd .co{color:var(--mut);font-size:14px;margin-right:4px}.nd .st{font-size:13px;white-space:nowrap;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}
+.nd .st.ok{border-color:var(--teal);color:var(--teal)}.nd .st.no{border-color:var(--acc);color:var(--acc)}
+.nd .lk{grid-column:1/-1;font-size:14px;color:var(--mut);display:flex;flex-wrap:wrap;gap:2px 14px}.nd .lk a{color:var(--ink)}
+.nsum{font-size:15px;margin:10px 0 8px}.nsum.ng{color:var(--acc)}
+</style>
+<aside class="ctl">
+<section class="panel" id="finder">
+  <h2>反応式から必要なデータを調べる</h2>
+  <form id="eqf" class="eqf"><input id="eqin" type="text" autocomplete="off" spellcheck="false" placeholder="例:CO2 + 4H2 → CH4 + 2H2O" aria-label="反応式"><button class="pri">調べる</button></form>
+  <p class="mut" style="margin:6px 0 0;font-size:13px">矢印は → / -> / = / ⇌ のどれでもいい。状態は (g)・(l)・(cr)・(ref) を付けられる。付けない場合は、読み込んだ表の状態に合わせる(単体は標準状態(ref)、化合物は気体を優先)。H<sub>2</sub>O(l) のように液体・固体を使うときは状態を付ける。係数は 0.5 や 1/2 も可。</p>
+  <div id="need"></div>
+</section>
+<section class="panel">
+  <h2>1. JANAFデータを読み込む</h2>
+  <label class="drop" id="drop" tabindex="0">txtファイルをドロップ、またはクリックして選択(複数可)<input type="file" id="file" accept=".txt,.tsv,text/plain" multiple hidden></label>
+  <details><summary class="mut" style="cursor:pointer;margin-top:8px">テキストを貼り付ける</summary>
+    <textarea id="paste" placeholder="JANAFのtxtの中身をそのまま貼り付け"></textarea><button id="pbtn">読み込む</button></details>
+  <p class="msg" id="msg"></p>
+  <p class="mut" style="margin:6px 0 0">入手先:<a href="https://janaf.nist.gov/" target="_blank" rel="noopener">janaf.nist.gov</a> で物質を開き、表の下の「Download table in tab-delimited text format」から保存(例:<a href="https://janaf.nist.gov/tables/C-095.html" target="_blank" rel="noopener">CO<sub>2</sub>(g)</a>)。</p>
+  <p class="nul" id="nul"></p>
+  <div id="list"></div>
+  <div class="opts"><button id="clr">全て削除</button></div>
+</section>
+<section class="panel">
+  <h2>2. 反応式</h2>
+  <p class="mut" style="margin:0 0 10px">複数登録するとグラフに重ねて描ける。チェックを外すとグラフから隠す。係数νは「編集中」の反応のものを上の一覧で入力する(反応物は負、生成物は正)。</p>
+  <div id="rxl"></div>
+  <div class="opts" style="margin:4px 0 12px"><button id="radd">＋ 空の反応を追加</button></div>
+  <p class="mut" style="margin:0 0 6px">プリセットから追加</p>
+  <div class="pre" id="pre"></div>
+  <p class="msg" id="rmsg"></p>
+  <div class="bal" id="bal"></div>
+</section>
+</aside>
+</div></main>
+
+<style>
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{font-weight:700;font-size:14px}
+.tb{max-height:520px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.th{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="th"><div><h2 style="margin:0">計算結果の数表</h2><p class="mut" id="tcap" style="margin:4px 0 0"></p></div><div class="opts" style="margin:0"><button id="copy">この反応をコピー</button><button id="csv">この反応をCSV保存</button><button id="copyA">表示中の全反応をコピー</button><button id="csvA">全反応をCSV保存</button><span class="mut" id="cmsg"></span></div></div>
+  <div class="tb scroll"><table><thead><tr><th>T / K</th><th>t / ℃</th><th>Δ<sub>r</sub>G° / kJ mol<sup>−1</sup></th><th>Δ<sub>r</sub>H° / kJ mol<sup>−1</sup></th><th>Δ<sub>r</sub>S° / J K<sup>−1</sup> mol<sup>−1</sup></th><th>TΔ<sub>r</sub>S° / kJ mol<sup>−1</sup></th><th>log<sub>10</sub> K°</th></tr></thead><tbody id="tbody"><tr><td colspan="7" style="text-align:center" class="mut">反応式を入れると表示</td></tr></tbody></table></div>
+  <p class="mut" style="margin-top:14px">数表は編集中の反応のもの。「全反応」は表示中の反応のΔ<sub>r</sub>G°とlog<sub>10</sub>K°を横に並べた表(Excel貼り付け・作図用)。計算法:Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>Δ<sub>f</sub>G°<sub>i</sub>(T)、Δ<sub>r</sub>H° = Σν<sub>i</sub>Δ<sub>f</sub>H°<sub>i</sub>、Δ<sub>r</sub>S° = Σν<sub>i</sub>S°<sub>i</sub>、log<sub>10</sub>K° = −Δ<sub>r</sub>G°/(RT ln10)、R = 8.314462618 J K<sup>−1</sup> mol<sup>−1</sup>。表の格子点の間は線形補間(JANAFは主に100 K刻み)。相転移点で同じTが2行ある場合は高温側の値を使う。読み込んだデータはこのブラウザ内にだけ保存される。出典:M. W. Chase, Jr., NIST-JANAF Thermochemical Tables, 4th ed., J. Phys. Chem. Ref. Data, Monograph 9 (1998)。</p>
+</div></section>
+
+<style>
+.prem h2{margin-bottom:6px}.prem h3{font-size:17px;margin:18px 0 6px}
+.prem .eq{margin:4px 0;padding:6px 12px;border-left:3px solid var(--acc);background:var(--card);font-variant-numeric:tabular-nums;overflow-x:auto;white-space:nowrap}
+.prem summary{cursor:pointer;min-height:44px;padding:6px 0}
+.prem ul{margin:4px 0;padding-left:1.4em}.prem p{margin:4px 0}
+</style>
+<section class="band prem" style="padding-top:0"><div class="wrap">
+  <details><summary><h2 style="display:inline">前提と計算式(CO<sub>2</sub>メタネーションの平衡計算)</h2> <span class="mut">クリックで開閉</span></summary>
+  <p class="mut">条件の例:1 atm、H<sub>2</sub>/CO<sub>2</sub> = 4、不活性ガスなし。400 ℃ で平衡CO<sub>2</sub>転化率 ≈ 85 %、CH<sub>4</sub>選択率 ≈ 99.6 %(Δ<sub>r</sub>C<sub>p</sub>一定近似による計算値)。</p>
+
+  <h3>① 考える反応(2本の独立反応を連立)</h3>
+  <p class="eq">メタネーション:CO<sub>2</sub> + 4H<sub>2</sub> ⇌ CH<sub>4</sub> + 2H<sub>2</sub>O  Δ<sub>r</sub>H°<sub>298</sub> = −164.9 kJ mol<sup>−1</sup></p>
+  <p class="eq">逆水性ガスシフト(RWGS):CO<sub>2</sub> + H<sub>2</sub> ⇌ CO + H<sub>2</sub>O  Δ<sub>r</sub>H°<sub>298</sub> = +41.2 kJ mol<sup>−1</sup></p>
+  <p>CO + 3H<sub>2</sub> ⇌ CH<sub>4</sub> + H<sub>2</sub>O は上の2本の組み合わせなので独立ではない。</p>
+
+  <h3>② 平衡定数の温度依存</h3>
+  <p class="eq">Δ<sub>r</sub>G°(T) = Δ<sub>r</sub>H°(T) − TΔ<sub>r</sub>S°(T)、 K°(T) = exp[−Δ<sub>r</sub>G°(T)/(RT)]</p>
+  <p>このツールでは JANAF の Δ<sub>f</sub>G°<sub>i</sub>(T) から Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>Δ<sub>f</sub>G°<sub>i</sub>(T) を直接求める(近似なし)。手計算で近似するときは次式(Δ<sub>r</sub>C<sub>p</sub>一定)。</p>
+  <p class="eq">Δ<sub>r</sub>H°(T) = Δ<sub>r</sub>H°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub>(T − 298.15)、 Δ<sub>r</sub>S°(T) = Δ<sub>r</sub>S°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub> ln(T/298.15)</p>
+  <p>メタネーション:Δ<sub>r</sub>S°<sub>298</sub> = −172.7 J K<sup>−1</sup> mol<sup>−1</sup>、Δ<sub>r</sub>C<sub>p</sub> ≈ −45.1 J K<sup>−1</sup> mol<sup>−1</sup>。RWGS:Δ<sub>r</sub>S°<sub>298</sub> = +42.0 J K<sup>−1</sup> mol<sup>−1</sup>、Δ<sub>r</sub>C<sub>p</sub> ≈ −8.9 J K<sup>−1</sup> mol<sup>−1</sup>。</p>
+
+  <h3>③ 物質収支(CO<sub>2</sub> 1 mol、H<sub>2</sub> 4 mol 基準。ξ<sub>1</sub>:メタネーション、ξ<sub>2</sub>:RWGS の反応進行度)</h3>
+  <p class="eq">n(CO<sub>2</sub>) = 1 − ξ<sub>1</sub> − ξ<sub>2</sub>、 n(H<sub>2</sub>) = 4 − 4ξ<sub>1</sub> − ξ<sub>2</sub>、 n(CH<sub>4</sub>) = ξ<sub>1</sub>、 n(H<sub>2</sub>O) = 2ξ<sub>1</sub> + ξ<sub>2</sub>、 n(CO) = ξ<sub>2</sub>、 n<sub>total</sub> = 5 − 2ξ<sub>1</sub> + n<sub>inert</sub></p>
+
+  <h3>④ 平衡条件(理想気体)</h3>
+  <p class="eq">K°<sub>1</sub> = [n(CH<sub>4</sub>)·n(H<sub>2</sub>O)<sup>2</sup>·n<sub>total</sub><sup>2</sup>] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)<sup>4</sup>] × (p/p°)<sup>−2</sup></p>
+  <p class="eq">K°<sub>2</sub> = [n(CO)·n(H<sub>2</sub>O)] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)](モル数変化なし → 圧力に依存しない)</p>
+  <p>2式を連立して ξ<sub>1</sub>、ξ<sub>2</sub> を数値的に解く。</p>
+  <p class="eq">X(CO<sub>2</sub>) = ξ<sub>1</sub> + ξ<sub>2</sub>、 S(CH<sub>4</sub>) = ξ<sub>1</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 Y(CH<sub>4</sub>) = ξ<sub>1</sub></p>
+
+  <h3>⑤ 前提・限界(計算式つき)</h3>
+  <p><b>1. Δ<sub>r</sub>C<sub>p</sub>一定の近似(手計算の場合)</b></p>
+  <p class="eq">Δ<sub>r</sub>C<sub>p</sub> = Σν<sub>i</sub>C<sub>p,i</sub>(ν<sub>i</sub>:生成物を正、反応物を負)</p>
+  <p>使用値(298〜700 K の代表値, J K<sup>−1</sup> mol<sup>−1</sup>):CO<sub>2</sub> 44.6、H<sub>2</sub> 29.3、CH<sub>4</sub> 46.3、H<sub>2</sub>O(g) 35.2、CO 29.8。</p>
+  <p class="eq">メタネーション:46.3 + 2×35.2 − 44.6 − 4×29.3 = −45.1  RWGS:29.8 + 35.2 − 44.6 − 29.3 = −8.9</p>
+  <p>厳密にはShomate式(NIST、t = T/1000)で温度ごとの値を使う。</p>
+  <p class="eq">C<sub>p</sub>° = A + Bt + Ct<sup>2</sup> + Dt<sup>3</sup> + E/t<sup>2</sup></p>
+  <p class="eq">H°(T) − H°<sub>298</sub> = At + Bt<sup>2</sup>/2 + Ct<sup>3</sup>/3 + Dt<sup>4</sup>/4 − E/t + F − H</p>
+  <p class="eq">S°(T) = A ln t + Bt + Ct<sup>2</sup>/2 + Dt<sup>3</sup>/3 − E/(2t<sup>2</sup>) + G</p>
+  <p class="eq">Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>[H°<sub>i</sub>(T) − TS°<sub>i</sub>(T)]</p>
+
+  <p><b>2. 炭素析出は考慮しない</b></p>
+  <p class="eq">Boudouard反応:2CO ⇌ C(s) + CO<sub>2</sub>  Δ<sub>r</sub>H°<sub>298</sub> = −172.5 kJ mol<sup>−1</sup>、 K°<sub>3</sub> = (p<sub>CO<sub>2</sub></sub>/p°) / (p<sub>CO</sub>/p°)<sup>2</sup></p>
+  <p class="eq">メタン分解:CH<sub>4</sub> ⇌ C(s) + 2H<sub>2</sub>  Δ<sub>r</sub>H°<sub>298</sub> = +74.8 kJ mol<sup>−1</sup>、 K°<sub>4</sub> = (p<sub>H<sub>2</sub></sub>/p°)<sup>2</sup> / (p<sub>CH<sub>4</sub></sub>/p°)</p>
+  <p>判定:平衡組成から反応商 Q(K° と同じ形)を計算し、Q &lt; K° なら炭素析出側に進む。H<sub>2</sub>/CO<sub>2</sub> = 4 では CO 分圧が非常に小さいので、ほぼ無視できる。</p>
+
+  <p><b>3. 不活性ガス(N<sub>2</sub>、Ar など)による希釈</b></p>
+  <p class="eq">n<sub>total</sub> = 5 − 2ξ<sub>1</sub> + n<sub>inert</sub>(④の K°<sub>1</sub> 式に代入)</p>
+  <p>n<sub>total</sub> が増えると K°<sub>1</sub> を満たす ξ<sub>1</sub> が小さくなる → 希釈はメタネーション平衡に不利。K°<sub>2</sub> は n<sub>total</sub> を含まないので直接の影響はない。</p>
+
+  <p><b>4. 理想気体</b></p>
+  <p class="eq">p<sub>i</sub> = y<sub>i</sub>p、 y<sub>i</sub> = n<sub>i</sub>/n<sub>total</sub>、 フガシティー係数 φ<sub>i</sub> = 1(1 atm 程度なら妥当)</p>
+  <p class="mut">出典:Shomate式・C<sub>p</sub>・生成エンタルピー(CO<sub>2</sub> −393.5、CO −110.5、CH<sub>4</sub> −74.8 kJ mol<sup>−1</sup>)は NIST Chemistry WebBook。平衡転化率の傾向は Gao et al., RSC Adv. 2012, 2, 2358 と同様(数値の1点ずつの照合はしていない)。</p>
+</details>
+</div></section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const R=8.314462618, LN10=Math.LN10;
+const COL=['#ff4f00','#2a6fdb','#0f8b8d','#8a5cd6','#c2185b','#b8860b','#6b6f76','#2e7d32','#d4a017','#1565c0'];
+const RCOL=['#ff4f00','#2a6fdb','#0f8b8d','#8a5cd6','#c2185b','#b8860b','#2e7d32','#6b6f76','#d4a017','#1565c0'];
+let SP=[],RX=[],CUR=null,nid=1,rid=1,mode='G',selT=298.15,TMIN=298.15,TMAX=1500,STEP=50,RESM=new Map();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f=(v,d=2)=>isFinite(v)?v.toFixed(d).replace(/^-/,'−'):'—';
+const tx=T=>$('#cC').checked?T-273.15:T;
+const xu=()=>$('#cC').checked?'℃':'K';
+const nm=n=>esc(n).replace(/([A-Z][a-z]?|\))(\d+(?:\.\d+)?)/g,'$1<sub>$2</sub>');
+
+/* ---------- JANAF parsing ---------- */
+function parseFormula(fm){
+  const m=fm.match(/^(.*?)(?:\(([^)]*)\))?\s*$/);const core=m[1].trim(),phase=(m[2]||'').toLowerCase();
+  const el={};core.replace(/([A-Z][a-z]?)(\d*(?:\.\d+)?)/g,(x,e,n)=>{el[e]=(el[e]||0)+(n===''?1:parseFloat(n));return x});
+  const ch=(core.match(/[+-]+$/)||[''])[0];
+  let html=esc(core.replace(/[+-]+$/,'')).replace(/([A-Z][a-z]?)(\d+(?:\.\d+)?)/g,(x,e,n)=>e+(n==='1'?'':'<sub>'+n+'</sub>'));
+  if(ch)html+='<sup>'+ch+'</sup>';if(phase)html+='('+esc(phase)+')';
+  return {el,phase,html};
+}
+function parseJanaf(text,file){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim());
+  if(!lines.length)throw Error('中身が空');
+  const head=lines[0].split('\t');let name=head[0].trim(),fm=(head[1]||'').trim();
+  if(!fm){fm=lines[0].trim().split(/\s+/).reverse().find(t=>/^[A-Z][A-Za-z0-9.+-]*\([^)]+\)$/.test(t))||'';}
+  if(!fm)throw Error('1行目に化学式(例: C1O2(g))が見つからない。JANAFのtxt形式か確認');
+  const rows=[];
+  for(const l of lines.slice(1)){
+    let c=l.split('\t');if(c.length<4)c=l.trim().split(/\s+/);
+    const T=parseFloat(c[0]);if(!isFinite(T))continue;
+    const v=i=>{const x=(c[i]||'').trim();return(!x||/INF/i.test(x))?NaN:parseFloat(x)};
+    rows.push({T,Cp:v(1),S:v(2),dfH:v(5),dfG:v(6),logKf:v(7)});
+  }
+  if(rows.filter(r=>isFinite(r.dfG)).length<2)throw Error('ΔfG° の列が読み取れない');
+  return {id:nid++,name,formula:fm,file,rows,text,cache:{},...parseFormula(fm)};
+}
+function arr(sp,k){return sp.cache[k]||(sp.cache[k]=sp.rows.filter(r=>isFinite(r[k])&&isFinite(r.T)))}
+function interp(sp,k,T){
+  const a=arr(sp,k);if(!a.length||T<a[0].T-1e-9||T>a[a.length-1].T+1e-9)return NaN;
+  let v=NaN;
+  for(let i=0;i<a.length;i++){
+    if(Math.abs(a[i].T-T)<1e-9){v=a[i][k];continue}
+    if(i<a.length-1&&a[i].T<T&&T<a[i+1].T){const p=a[i],q=a[i+1];return p[k]+(q[k]-p[k])*(T-p.T)/(q.T-p.T)}
+  }
+  return v;
+}
+function rng(sp){const a=arr(sp,'dfG');return [a[0].T,a[a.length-1].T]}
+
+/* ---------- reactions ---------- */
+function nextColor(){return RCOL.find(c=>!RX.some(r=>r.color===c))||RCOL[RX.length%RCOL.length]}
+function newRx(name,coef){const r={id:rid++,name:name||('反応 '+(RX.length+1)),coef:coef||{},show:true,color:nextColor()};RX.push(r);CUR=r.id;return r}
+const cur=()=>RX.find(r=>r.id===CUR);
+const act=r=>SP.filter(s=>+(r.coef[s.id]||0));
+const vis=()=>RX.filter(r=>r.show&&act(r).length);
+function calcAt(r,T){
+  const A=act(r);if(!A.length)return null;
+  let dG=0,dH=0,dS=0;
+  for(const s of A){const n=+r.coef[s.id];dG+=n*interp(s,'dfG',T);dH+=n*interp(s,'dfH',T);dS+=n*interp(s,'S',T)}
+  if(!isFinite(dG))return null;
+  return {T,dG,dH,dS,TdS:T*dS/1000,logK:-dG*1000/(R*T*LN10)};
+}
+function grid(){
+  const a=TMIN,b=TMAX,st=Math.max(STEP||50,0.01);
+  if(!(b>a))return [];
+  const g=[a];for(let k=Math.floor(a/st)+1;k*st<b-1e-9;k++)if(k*st>a+1e-9)g.push(+(k*st).toFixed(6));g.push(b);return g;
+}
+function compute(){const g=grid();RESM=new Map(RX.map(r=>[r.id,g.map(T=>calcAt(r,T)).filter(Boolean)]))}
+function cross(res){
+  const out=[];for(let i=1;i<res.length;i++){const p=res[i-1],q=res[i];if(p.dG===0)out.push(p.T);else if(p.dG*q.dG<0)out.push(p.T+(q.T-p.T)*p.dG/(p.dG-q.dG))}return out;
+}
+function eqHTML(r){
+  const A=act(r);if(!A.length)return '<span class="mut">係数が未入力</span>';
+  const term=s=>{const n=Math.abs(+r.coef[s.id]);return (n===1?'':(+n.toFixed(4))+' ')+s.html};
+  return (A.filter(s=>r.coef[s.id]<0).map(term).join(' + ')||'—')+' → '+(A.filter(s=>r.coef[s.id]>0).map(term).join(' + ')||'—');
+}
+function imbalance(r){
+  const sum={};for(const s of act(r))for(const[e,n]of Object.entries(s.el))sum[e]=(sum[e]||0)+n*r.coef[s.id];
+  return Object.entries(sum).filter(([e,n])=>Math.abs(n)>1e-6);
+}
+
+/* ---------- UI: species list ---------- */
+function renderList(){
+  const r=cur();
+  $('#nul').innerHTML=r&&SP.length?`ν の入力先:<b style="color:${r.color}">${nm(r.name)}</b>`:'';
+  $('#list').innerHTML=SP.map((s,i)=>{const[a,b]=rng(s);return `<div class="sp"><span class="sw" style="background:${COL[i%COL.length]}"></span><div><div class="f">${s.html}</div><div class="n">${esc(s.name)} ・ ${f(a,0)}–${f(b,0)} K</div></div><input type="number" step="any" data-id="${s.id}" value="${r?(r.coef[s.id]||0):0}" aria-label="係数 ν"><button data-del="${s.id}" aria-label="削除">×</button></div>`}).join('')||'<p class="mut">まだ物質がない</p>';
+}
+/* ---------- UI: reaction list ---------- */
+function renderRx(){
+  $('#rxl').innerHTML=RX.map(r=>{const bad=imbalance(r);return `<div class="rx${r.id===CUR?' on':''}" data-r="${r.id}">
+    <input type="checkbox" data-show="${r.id}" ${r.show?'checked':''} style="accent-color:${r.color}" aria-label="グラフに表示">
+    <div><input class="rn" data-rn="${r.id}" value="${esc(r.name)}" aria-label="反応名"><div class="req">${eqHTML(r)}${bad.length?' <span class="ng">(元素収支ずれ)</span>':''}</div></div>
+    ${r.id===CUR?'<span class="ed">編集中</span>':`<button data-edit="${r.id}">編集</button>`}
+    <button class="del" data-rdel="${r.id}" aria-label="反応を削除">×</button></div>`}).join('');
+  const r=cur(),b=$('#bal');if(!r||!act(r).length){b.textContent='';return}
+  const bad=imbalance(r);b.className='bal'+(bad.length?' ng':'');
+  b.textContent=`「${r.name}」:`+(bad.length?'元素収支が合っていない:'+bad.map(([e,n])=>`${e} ${n>0?'+':'−'}${+Math.abs(n).toFixed(4)}`).join('、')+'(生成物側の過不足)':'元素収支 OK');
+}
+const PRE=[
+  ['CO<sub>2</sub>メタネーション','CO2メタネーション',[['CO2',-1],['H2',-4],['CH4',1],['H2O',2]]],
+  ['COメタネーション','COメタネーション',[['CO',-1],['H2',-3],['CH4',1],['H2O',1]]],
+  ['逆水性ガスシフト','逆水性ガスシフト',[['CO2',-1],['H2',-1],['CO',1],['H2O',1]]],
+  ['Boudouard反応','Boudouard反応',[['CO',-2],['C',1],['CO2',1]]],
+  ['CH<sub>4</sub>分解','CH4分解',[['CH4',-1],['C',1],['H2',2]]],
+  ['ドライリフォーミング','ドライリフォーミング',[['CH4',-1],['CO2',-1],['CO',2],['H2',2]]],
+];
+const KEY={CO2:[{C:1,O:2},['g'],'CO<sub>2</sub>(g)'],H2:[{H:2},['ref','g'],'H<sub>2</sub>(ref)'],CH4:[{C:1,H:4},['g'],'CH<sub>4</sub>(g)'],H2O:[{H:2,O:1},['g'],'H<sub>2</sub>O(g)'],CO:[{C:1,O:1},['g'],'CO(g)'],C:[{C:1},['ref','cr'],'C(ref, 黒鉛)']};
+const same=(a,b)=>{const k=Object.keys(a);return k.length===Object.keys(b).length&&k.every(e=>Math.abs(a[e]-(b[e]||0))<1e-9)};
+function rmsg(t,err){const m=$('#rmsg');m.className='msg'+(err?' err':'');m.innerHTML=t}
+function presetCoef(i,miss){
+  const c={};for(const[k,n]of PRE[i][2]){const[el,ph,lab]=KEY[k];const s=SP.find(s=>same(s.el,el)&&ph.includes(s.phase));if(s)c[s.id]=n;else if(!miss.includes(lab))miss.push(lab)}
+  return c;
+}
+function addPresets(list){
+  const miss=[];const cs=list.map(i=>presetCoef(i,miss));
+  if(miss.length){rmsg('先に読み込みが必要:'+miss.join('、'),true);return}
+  const added=[];
+  list.forEach((i,k)=>{
+    if(RX.some(r=>r.name===PRE[i][1]&&act(r).length)){CUR=RX.find(r=>r.name===PRE[i][1]).id;return}
+    const c=cur();
+    if(c&&!act(c).length){c.name=PRE[i][1];c.coef=cs[k];c.show=true}else newRx(PRE[i][1],cs[k]);
+    added.push(PRE[i][0]);
+  });
+  if(mode==='sp')setMode('G');
+  let note='';
+  if(vis().length>1&&($('#cH').checked||$('#cS').checked)){$('#cH').checked=false;$('#cS').checked=false;note='。線が多くなるので Δ<sub>r</sub>H°・TΔ<sub>r</sub>S° は非表示にした(グラフ上のチェックで再表示)'}
+  rmsg((added.length?'追加:'+added.join('、'):'すでに登録済み')+note);update();
+}
+
+/* ---------- 反応式 → 必要データ ---------- */
+// 表番号は janaf.nist.gov の元素別一覧で確認済み(キー:元素アルファベット順の組成|状態)
+const KNOWN={'CO2|g':['C-095','二酸化炭素'],'CO|g':['C-093','一酸化炭素'],'CH4|g':['C-067','メタン'],'C|ref':['C-002','炭素(黒鉛、標準状態)'],'C|g':['C-003','炭素原子(気体)'],
+ 'H2|ref':['H-050','水素(標準状態)'],'H|g':['H-001','水素原子'],'H2O|g':['H-064','水(気体)'],'H2O|l':['H-063','水(液体)'],'HO|g':['H-038','OHラジカル'],'H2O2|g':['H-070','過酸化水素'],
+ 'H3N|g':['H-083','アンモニア'],'H2S|g':['H-080','硫化水素'],'ClH|g':['Cl-026','塩化水素'],'C2H4|g':['C-128','エチレン'],'CHN|g':['C-052','シアン化水素'],'CS2|g':['C-099','二硫化炭素'],
+ 'O2|ref':['O-029','酸素(標準状態)'],'O|g':['O-001','酸素原子'],'O2S|g':['O-034','二酸化硫黄'],'NO|g':['N-005','一酸化窒素'],'NO2|g':['N-007','二酸化窒素'],'N2O|g':['N-026','一酸化二窒素'],
+ 'N2|ref':['N-023','窒素(標準状態)'],'N|g':['N-002','窒素原子']};
+const comp=el=>Object.keys(el).sort().map(e=>e+(Math.abs(el[e]-1)<1e-9?'':+el[e].toFixed(4))).join('');
+const jform=el=>Object.keys(el).sort().map(e=>e+(+el[e].toFixed(4))).join('');
+function elemsOf(str){
+  let i=0;const err=()=>{throw Error(`「${str}」を化学式として読めない`)};
+  function num(){const m=str.slice(i).match(/^\d+(?:\.\d+)?/);if(!m)return 1;i+=m[0].length;return parseFloat(m[0])}
+  function grp(){const el={};
+    while(i<str.length){const c=str[i];
+      if(c==='('||c==='['){i++;const g=grp();if(str[i]!==')'&&str[i]!==']')err();i++;const n=num();for(const e in g)el[e]=(el[e]||0)+g[e]*n}
+      else if(c===')'||c===']')break;
+      else{const m=str.slice(i).match(/^[A-Z][a-z]?/);if(!m)err();i+=m[0].length;const n=num();el[m[0]]=(el[m[0]]||0)+n}}
+    return el}
+  const el=grp();if(i!==str.length||!Object.keys(el).length)err();return el;
+}
+const PH={g:'g',gas:'g',l:'l',liq:'l',cr:'cr',s:'cr',c:'cr',solid:'cr',ref:'ref'};
+function parseEq(raw){
+  const s0=raw.replace(/[₀-₉]/g,c=>'₀₁₂₃₄₅₆₇₈₉'.indexOf(c)).replace(/[（]/g,'(').replace(/[）]/g,')').replace(/＋/g,'+').replace(/[＝]/g,'=').trim();
+  const sides=s0.split(/\s*(?:<=>|<->|⇌|⇄|→|⟶|->|=>|=)\s*/);
+  if(sides.length!==2||!sides[0].trim()||!sides[1].trim())throw Error('矢印(→ / -> / =)を1つ入れて、左辺と右辺を書く');
+  const terms=[];
+  sides.forEach((side,k)=>side.split(/\s*\+\s*/).forEach(t=>{
+    t=t.trim();if(!t)throw Error('「+」の前後に物質がない');
+    const m=t.match(/^(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)?\s*(.+?)\s*(?:\(\s*(g|gas|l|liq|cr|s|c|solid|ref)\s*\))?$/i);
+    if(!m)throw Error(`「${t}」を読めない`);
+    let n=1;if(m[1]){const[a,b]=m[1].split('/');n=parseFloat(a)/(b?parseFloat(b):1)}
+    const el=elemsOf(m[2]);const single=Object.keys(el).length===1;
+    const phase=m[3]?PH[m[3].toLowerCase()]:null;
+    const html=esc(m[2]).replace(/([A-Za-z\)\]])(\d+(?:\.\d+)?)/g,'$1<sub>$2</sub>')+(phase?'('+phase+')':'');
+    terms.push({n:k?n:-n,el,phase,html,single});
+  }));
+  return terms;
+}
+function phaseOK(t,have){if(!t.phase)return true;const hp=have.split(',');if(hp.includes(t.phase))return true;
+  return t.single&&have==='ref'&&(t.phase==='g'||t.phase==='cr')}
+const PREF=t=>t.single?['ref','g','cr','l']:['g','cr','l','ref'];
+const rank=(t,ph)=>{const P=PREF(t),hp=ph.split(',');const i=Math.min(...hp.map(x=>{const j=P.indexOf(x);return j<0?99:j}));return i};
+const findSp=t=>SP.filter(s=>same(s.el,t.el)&&phaseOK(t,s.phase)).sort((a,b)=>rank(t,a.phase)-rank(t,b.phase))[0];
+function known(t){const c=comp(t.el);if(!t.phase){for(const p of PREF(t))if(KNOWN[c+'|'+p])return KNOWN[c+'|'+p];return null}return KNOWN[c+'|'+t.phase]||(t.single&&t.phase!=='ref'?KNOWN[c+'|ref']:null)}
+let EQ='',EQT=null,EQERR='';
+function setEq(raw){EQ=raw;EQT=null;EQERR='';if(!raw.trim())return;try{EQT=parseEq(raw)}catch(e){EQERR=e.message}}
+function renderNeed(){
+  const box=$('#need');
+  if(EQERR){box.innerHTML=`<p class="nsum ng">${esc(EQERR)}</p>`;return}
+  if(!EQT){box.innerHTML='';return}
+  // 同じ物質が両辺にある場合はまとめて表示
+  const rows=[];for(const t of EQT){const k=comp(t.el)+'|'+(t.phase||'');const r=rows.find(x=>x.k===k);if(r)r.n+=t.n;else rows.push({...t,k})}
+  const sum={};for(const t of EQT)for(const[e,n]of Object.entries(t.el))sum[e]=(sum[e]||0)+n*t.n;
+  const bad=Object.entries(sum).filter(([e,n])=>Math.abs(n)>1e-6);
+  let miss=0;
+  const list=rows.map(t=>{const s=findSp(t),kn=known(t);if(!s)miss++;
+    const first=Object.keys(t.el).sort()[0];
+    const links=s?`<span>読み込んだ表:${esc(s.name)}(${esc(s.formula)})</span>`:
+      kn?`<span>JANAF ${kn[0]}(${kn[1]})</span><a href="https://janaf.nist.gov/tables/${kn[0]}.html" target="_blank" rel="noopener">表のページを開く</a><a href="https://janaf.nist.gov/tables/${kn[0]}.txt" target="_blank" rel="noopener">txtを直接開く</a>`:
+      `<span>JANAFでの書き方:${jform(t.el)}(${t.phase||'状態は g / l / cr / ref から選ぶ'}) → 表番号は「${first}-」で始まる</span><a href="https://janaf.nist.gov/tables/${first}-index.html" target="_blank" rel="noopener">${first} を含む物質の一覧を開く</a>`;
+    return `<div class="nd"><div><span class="co">${t.n<0?'反応物':'生成物'}</span><span class="f">${t.html}</span>${!t.phase&&!s&&!kn?'<span class="co"> 状態未指定</span>':''}</div><span class="st ${s?'ok':'no'}">${s?'読込済み':'未読込'}</span><div class="lk">${links}</div></div>`}).join('');
+  const balTxt=bad.length?`<p class="nsum ng">元素収支が合っていない:${bad.map(([e,n])=>`${e} ${n>0?'+':'−'}${+Math.abs(n).toFixed(4)}`).join('、')}(係数を確認)</p>`:'';
+  box.innerHTML=`<p class="nsum">必要なデータ ${rows.length} 件のうち、未読込 ${miss} 件</p>${list}${balTxt}
+    <div class="opts" style="margin-top:10px"><button id="needadd" class="pri"${miss?' disabled':''}>この反応を登録してグラフに追加</button><span class="mut" style="font-size:13px">${miss?'未読込の表を下の「1.」で読み込むと押せる':''}</span></div>
+    ${miss?'<p class="mut" style="font-size:13px;margin:8px 0 0">表のページでは、表の下の「Download table in tab-delimited text format」から保存する。txtを直接開いた場合は、ブラウザの「名前を付けて保存」で保存する。</p>':''}`;
+}
+function addFromEq(){
+  if(!EQT)return;const c={};
+  for(const t of EQT){const s=findSp(t);if(!s)return;c[s.id]=(c[s.id]||0)+t.n}
+  for(const k in c)if(Math.abs(c[k])<1e-12)delete c[k];
+  const name=EQ.trim().replace(/\s+/g,' ');
+  const r=cur();if(r&&!act(r).length){r.name=name;r.coef=c;r.show=true}else newRx(name,c);
+  if(mode==='sp')setMode('G');
+  rmsg('追加:'+nm(name));update();
+  document.querySelector('#rxl').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+/* ---------- readout ---------- */
+function renderRead(){
+  const r=cur();
+  $('#atT').textContent=`T = ${f(selT,2)} K(${f(selT-273.15,2)} ℃)`;
+  $('#tnum').value=+selT.toFixed(2);$('#tsl').value=selT;
+  $('#rname').innerHTML=r?`<span><i style="background:${r.color}"></i>${nm(r.name)}</span><span class="req">${eqHTML(r)}</span>`:'';
+  const V=vis();
+  $('#cmp').innerHTML=V.length<2?'':`<table class="ct"><caption>T = ${f(selT,2)} K での比較(行をクリックで編集対象を切替)</caption><thead><tr><th>反応</th><th>Δ<sub>r</sub>G° / kJ mol<sup>−1</sup></th><th>Δ<sub>r</sub>H° / kJ mol<sup>−1</sup></th><th>log<sub>10</sub> K°</th><th>Δ<sub>r</sub>G° = 0 の温度</th></tr></thead><tbody>${V.map(x=>{const q=calcAt(x,selT),c=cross(RESM.get(x.id)||[]);
+    return `<tr data-sel="${x.id}" class="${x.id===CUR?'on':''}"><td><i style="background:${x.color}"></i>${nm(x.name)}</td><td>${q?f(q.dG,2):'—'}</td><td>${q?f(q.dH,2):'—'}</td><td>${q?f(q.logK,3):'—'}</td><td>${c.length?c.map(T=>`${f(T,1)} K(${f(T-273.15,1)} ℃)`).join('、'):'範囲内でなし'}</td></tr>`}).join('')}</tbody></table>`;
+  const v=r&&calcAt(r,selT);
+  if(!v){$('#bigG').innerHTML='Δ<sub>r</sub>G° = —';$('#kv').innerHTML='';$('#verdict').innerHTML=r&&act(r).length?'この温度は一部の物質のデータ範囲外':'反応式の係数を入れると計算結果が出る';return}
+  $('#bigG').innerHTML=`Δ<sub>r</sub>G° = ${f(v.dG,2)} <small>kJ mol<sup>−1</sup></small>`;
+  const Ks=Math.abs(v.logK)<3?(10**v.logK).toPrecision(4):(()=>{const e=Math.floor(v.logK);return `${(10**(v.logK-e)).toFixed(2)}×10<sup>${e<0?'−'+(-e):e}</sup>`})();
+  $('#kv').innerHTML=[[f(v.dH,2),'Δ<sub>r</sub>H° / kJ mol<sup>−1</sup>'],[f(v.dS,2),'Δ<sub>r</sub>S° / J K<sup>−1</sup> mol<sup>−1</sup>'],[f(v.TdS,2),'TΔ<sub>r</sub>S° / kJ mol<sup>−1</sup>'],[Ks,'K°'],[f(v.logK,3),'log<sub>10</sub> K°']].map(([a,l])=>`<div><b>${a}</b><span>${l}</span></div>`).join('');
+  const c=cross(RESM.get(r.id)||[]);
+  $('#verdict').innerHTML=`<span class="dot" style="background:${r.color}"></span>${v.dG<0?'Δ<sub>r</sub>G° < 0:標準状態で右向きに進む':'Δ<sub>r</sub>G° > 0:標準状態では左向きが有利'}。`+(c.length?` Δ<sub>r</sub>G° = 0 となる温度 ≈ ${c.map(T=>`${f(T,1)} K(${f(T-273.15,1)} ℃)`).join('、')}`:' 設定範囲内で Δ<sub>r</sub>G° の符号は変わらない');
+}
+
+/* ---------- chart ---------- */
+const QN={dG:'Δ<sub>r</sub>G°',dH:'Δ<sub>r</sub>H°',TdS:'TΔ<sub>r</sub>S°'},QD={dG:'',dH:'8 5',TdS:'2 4'};
+function series(){
+  if(mode==='sp'){const g=grid();return SP.map((s,i)=>({n:s.html,c:COL[i%COL.length],d:'',p:g.map(T=>[T,interp(s,'dfG',T)]),s}))}
+  const V=vis();if(!V.length)return [];
+  if(mode==='K')return V.map(r=>({n:V.length>1?nm(r.name):'log<sub>10</sub> K°',c:r.color,d:'',p:(RESM.get(r.id)||[]).map(q=>[q.T,q.logK]),r,k:'logK'}));
+  const Q=['dG'];if($('#cH').checked)Q.push('dH');if($('#cS').checked)Q.push('TdS');
+  if(V.length===1){const r=V[0];return Q.map((k,i)=>({n:QN[k],c:COL[i],d:'',p:(RESM.get(r.id)||[]).map(q=>[q.T,q[k]]),r,k}))}
+  return V.flatMap(r=>Q.map(k=>({n:nm(r.name)+' '+QN[k],c:r.color,d:QD[k],p:(RESM.get(r.id)||[]).map(q=>[q.T,q[k]]),r,k})));
+}
+function valAt(s,T){if(s.s)return interp(s.s,'dfG',T);const q=calcAt(s.r,T);return q?q[s.k]:NaN}
+function nice(a,b,n){if(a===b){a-=1;b+=1}const s0=(b-a)/n,m=10**Math.floor(Math.log10(s0)),st=[1,2,2.5,5,10].map(x=>x*m).find(x=>x>=s0*0.999);const lo=Math.floor(a/st)*st,hi=Math.ceil(b/st)*st,t=[];for(let v=lo;v<=hi+st*1e-6;v+=st)t.push(+v.toFixed(10));return{lo,hi,t,st}}
+const sv=h=>h.replace(/<sub>(.*?)<\/sub>/g,'<tspan baseline-shift="sub" font-size="75%">$1</tspan>').replace(/<sup>(.*?)<\/sup>/g,'<tspan baseline-shift="super" font-size="75%">$1</tspan>');
+const YL={G:'エネルギー / kJ mol<sup>−1</sup>',K:'log<sub>10</sub> K°',sp:'Δ<sub>f</sub>G° / kJ mol<sup>−1</sup>'};
+let geo=null;
+function svgStr(W,H,ex){
+  const S=series().filter(s=>s.p.some(p=>isFinite(p[1])));if(!S.length)return '';
+  const C=ex?{ink:'#111',mut:'#444',grid:'#dcdde0'}:{ink:'var(--ink)',mut:'var(--mut)',grid:'var(--line)'};
+  const fs=ex?24:12,m=ex?{l:110,r:40,t:30,b:90}:{l:W<520?46:58,r:12,t:10,b:34};
+  const x0=tx(TMIN),x1=tx(TMAX);
+  const Y=[];S.forEach(s=>s.p.forEach(p=>isFinite(p[1])&&Y.push(p[1])));
+  const ny=nice(Math.min(...Y),Math.max(...Y),W<520?4:6),nx=nice(x0,x1,W<520?4:7);
+  const px=x=>m.l+(x-x0)/(x1-x0)*(W-m.l-m.r),py=y=>H-m.b-(y-ny.lo)/(ny.hi-ny.lo)*(H-m.t-m.b);
+  const o=[];if(ex)o.push(`<rect width="${W}" height="${H}" fill="#fff"/>`);
+  for(const y of ny.t)o.push(`<line x1="${m.l}" x2="${W-m.r}" y1="${py(y)}" y2="${py(y)}" style="stroke:${C.grid}" stroke-width="1"/><text x="${m.l-6}" y="${py(y)}" text-anchor="end" dominant-baseline="middle" font-size="${fs}" style="fill:${C.mut}">${f(y,ny.st<1?(ny.st<0.1?2:1):0)}</text>`);
+  for(const x of nx.t.filter(x=>x>=x0-1e-9&&x<=x1+1e-9))o.push(`<line x1="${px(x)}" x2="${px(x)}" y1="${m.t}" y2="${H-m.b}" style="stroke:${C.grid}" stroke-width="1" stroke-dasharray="2 3"/><text x="${px(x)}" y="${H-m.b+fs+4}" text-anchor="middle" font-size="${fs}" style="fill:${C.mut}">${f(x,0)}</text>`);
+  if(mode!=='sp'&&ny.lo<0&&ny.hi>0)o.push(`<line x1="${m.l}" x2="${W-m.r}" y1="${py(0)}" y2="${py(0)}" style="stroke:${C.ink}" stroke-width="${ex?2:1.2}"/>`);
+  o.push(`<rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="none" style="stroke:${C.ink}" stroke-width="${ex?2:1}"/>`);
+  const sc=ex?2:1;
+  for(const s of S){let d='',pen=false;for(const[T,y]of s.p){if(!isFinite(y)){pen=false;continue}d+=(pen?'L':'M')+px(tx(T)).toFixed(1)+' '+py(y).toFixed(1);pen=true}
+    o.push(`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="${ex?4:2.2}" stroke-linejoin="round"${s.d?` stroke-dasharray="${s.d.split(' ').map(x=>x*sc).join(' ')}"`:''}/>`)}
+  if(!ex&&selT>=TMIN&&selT<=TMAX){const X=px(tx(selT));o.push(`<line x1="${X}" x2="${X}" y1="${m.t}" y2="${H-m.b}" stroke="#ff4f00" stroke-width="1.5" stroke-dasharray="4 3"/>`);
+    for(const s of S){const v=valAt(s,selT);if(isFinite(v))o.push(`<circle cx="${X}" cy="${py(v)}" r="4.5" fill="${s.c}" style="stroke:var(--card)" stroke-width="2"/>`)}}
+  o.push(`<text x="${W-m.r}" y="${H-(ex?18:4)}" text-anchor="end" font-size="${fs}" style="fill:${C.ink}"><tspan font-style="italic">${xu()==='K'?'T':'t'}</tspan> / ${xu()}</text>`);
+  if(ex){o.push(`<text transform="translate(28 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle" font-size="${fs}" fill="#111">${sv(YL[mode])}</text>`);
+    S.forEach((s,i)=>{const y=m.t+30+i*34;o.push(`<line x1="${m.l+20}" x2="${m.l+70}" y1="${y}" y2="${y}" stroke="${s.c}" stroke-width="4"${s.d?` stroke-dasharray="${s.d.split(' ').map(x=>x*2).join(' ')}"`:''}/><text x="${m.l+80}" y="${y}" dominant-baseline="middle" font-size="${fs}" fill="#111">${sv(s.n)}</text>`)})}
+  geo={m,W,x0,x1};
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Times New Roman, MS PGothic, serif">${o.join('')}</svg>`;
+}
+const plot=$('#plot');
+function draw(){
+  const W=plot.clientWidth,H=plot.clientHeight;const s=svgStr(W,H,false);
+  plot.innerHTML=s?s.replace(/^<svg[^>]*>|<\/svg>$/g,''):'';plot.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  $('#empty').style.display=s?'none':'grid';
+  $('#empty').textContent=SP.length?(mode==='sp'?'温度範囲を確認':'反応式の係数を入れるか、「各物質の ΔfG°」を選ぶ'):'JANAFのtxtファイルを読み込むと、ここにグラフが出る';
+  $('#ylab').innerHTML=s?YL[mode]:'';
+  const S=s?series():[];
+  $('#leg').innerHTML=S.map(x=>{const v=valAt(x,selT);return `<span><svg width="28" height="8" aria-hidden="true"><line x1="0" x2="28" y1="4" y2="4" stroke="${x.c}" stroke-width="2.6"${x.d?` stroke-dasharray="${x.d}"`:''}/></svg>${x.n}${isFinite(v)?' = '+f(v,mode==='K'?3:2):''}</span>`}).join('');
+}
+new ResizeObserver(draw).observe(plot);
+plot.addEventListener('pointermove',e=>{if(!geo)return;const b=plot.getBoundingClientRect();let x=geo.x0+(e.clientX-b.left-geo.m.l)/(geo.W-geo.m.l-geo.m.r)*(geo.x1-geo.x0);if($('#cC').checked)x+=273.15;
+  selT=Math.min(TMAX,Math.max(TMIN,Math.round(x)));renderRead();draw()});
+
+/* ---------- table & export ---------- */
+function renderTable(){
+  const r=cur(),res=r?RESM.get(r.id)||[]:[];
+  $('#tcap').innerHTML=r?`編集中:<b style="color:${r.color}">${nm(r.name)}</b> ${eqHTML(r)}`:'';
+  $('#tbody').innerHTML=res.length?res.map(q=>`<tr><td>${f(q.T,2)}</td><td>${f(q.T-273.15,2)}</td><td>${f(q.dG,3)}</td><td>${f(q.dH,3)}</td><td>${f(q.dS,3)}</td><td>${f(q.TdS,3)}</td><td>${f(q.logK,4)}</td></tr>`).join(''):'<tr><td colspan="7" style="text-align:center" class="mut">反応式を入れると表示</td></tr>';
+}
+const plain=r=>r.name+': '+$('#rname .req')?.textContent;
+const cell=(v,sep)=>{v=String(v);return sep===','&&/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function table(sep){
+  const r=cur();if(!r)return '';const res=RESM.get(r.id)||[];
+  const eq=document.createElement('div');eq.innerHTML=eqHTML(r);
+  return ['# '+cell(r.name+': '+eq.textContent,sep),['T/K','t/degC','dG/kJ mol-1','dH/kJ mol-1','dS/J K-1 mol-1','TdS/kJ mol-1','log10K'].join(sep),...res.map(q=>[q.T,(q.T-273.15).toFixed(2),q.dG.toFixed(3),q.dH.toFixed(3),q.dS.toFixed(3),q.TdS.toFixed(3),q.logK.toFixed(4)].join(sep))].join('\n');
+}
+function tableAll(sep){
+  const V=vis();if(!V.length)return '';
+  const h=['T/K','t/degC'];V.forEach(r=>h.push(cell(r.name+' dG/kJ mol-1',sep),cell(r.name+' log10K',sep)));
+  return [h.join(sep),...grid().map(T=>{const row=[T,(T-273.15).toFixed(2)];V.forEach(r=>{const q=calcAt(r,T);row.push(q?q.dG.toFixed(3):'',q?q.logK.toFixed(4):'')});return row.join(sep)})].join('\n');
+}
+let DLS=null;try{if(window.claude&&window.claude.use)window.claude.use('downloads').then(d=>{DLS=d}).catch(()=>{})}catch(e){}
+async function dl(blob,name,el){
+  if(DLS){try{await DLS.save({filename:name,data:blob});el.textContent='保存した'}catch(e){el.textContent=e&&e.code==='declined'?'保存をキャンセル':'保存できなかった。コピーを使用'}return}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();el.textContent='保存を開始'}catch(e){el.textContent='この表示では保存できない。コピーを使用'}}
+async function copy(t,el){if(!t){el.textContent='コピーする内容がない';return}try{await navigator.clipboard.writeText(t);el.textContent='コピーした'}catch(e){el.textContent='コピーできなかった'}}
+
+/* ---------- state ---------- */
+function save(){try{localStorage.setItem('janafG2',JSON.stringify({sp:SP.map(s=>({t:s.text,f:s.file})),rx:RX.map(r=>({n:r.name,s:r.show,c:r.color,k:Object.fromEntries(SP.filter(s=>+(r.coef[s.id]||0)).map(s=>[s.formula,+r.coef[s.id]])),cur:r.id===CUR})),r:[TMIN,TMAX,STEP],eq:EQ,mode,C:$('#cC').checked}))}catch(e){}}
+function tmsg(t,ng){const n=$('#tnote');n.className='mut tnote'+(ng?' ng':'');n.textContent=t}
+function syncT(){
+  const c=$('#cC').checked?273.15:0;document.querySelectorAll('.trng .u').forEach(u=>u.textContent='/ '+xu());
+  $('#tmin').value=+(TMIN-c).toFixed(2);$('#tmax').value=+(TMAX-c).toFixed(2);$('#step').value=STEP;
+  const used=SP.filter(s=>RX.some(r=>r.show&&+(r.coef[s.id]||0))),A=used.length?used:SP;
+  if(!A.length){tmsg('');return}
+  const lo=Math.max(...A.map(s=>rng(s)[0])),hi=Math.min(...A.map(s=>rng(s)[1]));
+  const k=T=>`${f(T,2)} K(${f(T-273.15,2)} ℃)`,out=TMIN<lo-1e-9||TMAX>hi+1e-9;
+  tmsg(`データがある範囲:${k(lo)} 〜 ${k(hi)}`+(out?'。範囲外の部分は計算されない':''),out);
+}
+function update(){
+  if(!RX.length)newRx();if(!cur())CUR=RX[0].id;
+  syncT();$('#tsl').min=TMIN;$('#tsl').max=TMAX;if(!(selT>=TMIN&&selT<=TMAX))selT=TMIN;
+  compute();renderList();renderRx();renderNeed();renderRead();renderTable();draw();save();
+}
+function light(){compute();renderRead();renderTable();draw();save()}
+function setMode(m){mode=m;document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('#oH').style.display=$('#oS').style.display=m==='G'?'':'none'}
+function msg(t,err){const m=$('#msg');m.className='msg'+(err?' err':'');m.textContent=t}
+function add(text,file){
+  try{const s=parseJanaf(text,file);const old=SP.findIndex(o=>o.formula===s.formula);
+    if(old>=0){const oid=SP[old].id;for(const r of RX)if(oid in r.coef){r.coef[s.id]=r.coef[oid];delete r.coef[oid]}SP[old]=s}else SP.push(s);
+    msg(`読込:${s.name}(${s.formula})${old>=0?' ※同じ化学式を置換':''}`);}
+  catch(e){msg(`${file}:${e.message}`,true)}
+}
+function autoRange(){
+  const used=SP.filter(s=>RX.some(r=>r.show&&+(r.coef[s.id]||0))),A=used.length?used:SP;if(!A.length)return;
+  const lo=Math.max(298.15,...A.map(s=>rng(s)[0])),hi=Math.min(...A.map(s=>rng(s)[1]));
+  if(hi>lo){TMIN=lo;TMAX=hi;update()}
+}
+
+/* ---------- events ---------- */
+const drop=$('#drop'),fi=$('#file');
+async function files(fl){const L=[...fl];for(const x of L)add(await x.text(),x.name);update()}
+fi.addEventListener('change',()=>{files(fi.files);fi.value=''});
+drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click()}});
+['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('on')}));
+drop.addEventListener('drop',e=>files(e.dataTransfer.files));
+$('#pbtn').addEventListener('click',()=>{const t=$('#paste').value;if(t.trim()){add(t,'貼り付け');$('#paste').value='';update()}});
+$('#list').addEventListener('input',e=>{const id=e.target.dataset.id;if(!id)return;const r=cur();if(!r)return;const v=parseFloat(e.target.value)||0;if(v)r.coef[id]=v;else delete r.coef[id];renderRx();syncT();light()});
+$('#list').addEventListener('click',e=>{const id=+e.target.dataset.del;if(id){SP=SP.filter(s=>s.id!==id);for(const r of RX)delete r.coef[id];update()}});
+$('#clr').addEventListener('click',()=>{SP=[];RX=[];msg('');update()});
+$('#radd').addEventListener('click',()=>{newRx();if(mode==='sp')setMode('G');update();const i=document.querySelector(`.rx[data-r="${CUR}"] .rn`);if(i){i.focus();i.select()}});
+$('#rxl').addEventListener('change',e=>{const id=+e.target.dataset.show;if(id){RX.find(r=>r.id===id).show=e.target.checked;syncT();light()}});
+$('#rxl').addEventListener('input',e=>{const id=+e.target.dataset.rn;if(id){RX.find(r=>r.id===id).name=e.target.value||'(無題)';$('#nul').innerHTML=`ν の入力先:<b style="color:${cur().color}">${nm(cur().name)}</b>`;light()}});
+$('#rxl').addEventListener('click',e=>{
+  const del=+e.target.dataset.rdel;if(del){RX=RX.filter(r=>r.id!==del);if(CUR===del)CUR=RX[0]?.id;update();return}
+  if(e.target.matches('input'))return;
+  const card=e.target.closest('.rx');if(card&&+card.dataset.r!==CUR){CUR=+card.dataset.r;update()}
+});
+$('#eqf').addEventListener('submit',e=>{e.preventDefault();setEq($('#eqin').value);renderNeed();save()});
+$('#need').addEventListener('click',e=>{if(e.target.id==='needadd')addFromEq()});
+$('#cmp').addEventListener('click',e=>{const tr=e.target.closest('tr[data-sel]');if(tr){CUR=+tr.dataset.sel;update()}});
+$('#pre').innerHTML=PRE.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('')+'<button data-p="set" class="pri">メタネーション関連3反応をまとめて追加</button>';
+$('#pre').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;addPresets(b.dataset.p==='set'?[0,1,2]:[+b.dataset.p])});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{setMode(b.dataset.m);update()}));
+['#cH','#cS','#cC'].forEach(id=>$(id).addEventListener('change',update));
+function readT(){const c=$('#cC').checked?273.15:0,a=parseFloat($('#tmin').value)+c,b=parseFloat($('#tmax').value)+c,st=parseFloat($('#step').value);
+  if(!isFinite(a)||!isFinite(b)||b<=a){tmsg('上限は下限より大きくする',true);return}
+  if(a<0){tmsg('0 K より下は設定できない',true);return}
+  TMIN=+a.toFixed(4);TMAX=+b.toFixed(4);if(st>0)STEP=st;
+  if((TMAX-TMIN)/STEP>4000)STEP=+((TMAX-TMIN)/4000).toPrecision(2);update()}
+['#tmin','#tmax','#step'].forEach(id=>{$(id).addEventListener('change',readT);$(id).addEventListener('keydown',e=>{if(e.key==='Enter')readT()})});
+$('#tpre').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.r==='auto'){autoRange();return}const[a,z]=b.dataset.r.split(',').map(Number);TMIN=a;TMAX=z;update()});
+$('#tsl').addEventListener('input',e=>{selT=+e.target.value;renderRead();draw()});
+$('#tnum').addEventListener('change',e=>{const v=+e.target.value;if(isFinite(v)){selT=Math.min(TMAX,Math.max(TMIN,v));renderRead();draw()}});
+$('#copy').addEventListener('click',()=>copy(table('\t'),$('#cmsg')));
+$('#csv').addEventListener('click',()=>{const t=table(',');t?dl(new Blob(['﻿'+t],{type:'text/csv'}),'janaf_result.csv',$('#cmsg')):($('#cmsg').textContent='表がない')});
+$('#copyA').addEventListener('click',()=>copy(tableAll('\t'),$('#cmsg')));
+$('#csvA').addEventListener('click',()=>{const t=tableAll(',');t?dl(new Blob(['﻿'+t],{type:'text/csv'}),'janaf_all_reactions.csv',$('#cmsg')):($('#cmsg').textContent='表示中の反応がない')});
+$('#svgc').addEventListener('click',()=>{const s=svgStr(1600,1000,true);s?copy(s,$('#gmsg')):($('#gmsg').textContent='グラフがない')});
+$('#png').addEventListener('click',()=>{const s=svgStr(1600,1000,true);if(!s){$('#gmsg').textContent='グラフがない';return}
+  const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=1600;c.height=1000;c.getContext('2d').drawImage(im,0,0);c.toBlob(b=>dl(b,'janaf_plot.png',$('#gmsg')))};
+  im.onerror=()=>{$('#gmsg').textContent='PNG化に失敗'};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s)});
+
+/* ---------- init (旧バージョンの保存データも引き継ぐ) ---------- */
+try{
+  const st=JSON.parse(localStorage.getItem('janafG2')||'null'),old=st?null:JSON.parse(localStorage.getItem('janafG1')||'null'),S=st||old;
+  if(S){
+    for(const x of S.sp){try{SP.push(parseJanaf(x.t,x.f))}catch(e){}}
+    const byF=fm=>SP.find(s=>s.formula===fm);
+    if(st)for(const q of st.rx||[]){const c={};for(const[fm,n]of Object.entries(q.k||{})){const s=byF(fm);if(s)c[s.id]=n}const r=newRx(q.n,c);r.show=q.s!==false;if(q.c)r.color=q.c;if(q.cur)var curId=r.id}
+    else{const c={};old.sp.forEach((x,i)=>{if(x.c&&SP[i])c[SP[i].id]=x.c});newRx('反応 1',c)}
+    if(typeof curId!=='undefined')CUR=curId;else if(RX.length)CUR=RX[0].id;
+    if(S.r){TMIN=+S.r[0];TMAX=+S.r[1];STEP=+S.r[2]}if(S.eq){$('#eqin').value=S.eq;setEq(S.eq)}$('#cC').checked=!!S.C;setMode(S.mode||'G');
+  }
+}catch(e){}
+update();
+}
+</script>
+</body></html>

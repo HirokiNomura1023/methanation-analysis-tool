@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>メタネーション平衡計算</title>
+<meta name="claude:search" content="CO2メタネーション（Sabatier反応と逆シフト反応）の化学平衡を温度・圧力・H2/CO2比・希釈率から計算するツール。平衡転化率・CH4選択率の温度曲線を描き、選んだ温度の組成と熱力学量を表示し、条件を記録してExcelに書き出せる。下部に計算式と前提を載せた暗色の計算ノート風ページ。">
+<style>
+/* VOICE: 研究室の計算ノート。静かで精密、数値が主役
+   IDEA: 平衡線図（温度-転化率）を描くチャートレコーダー
+   PICTURE: 温度掃引の平衡曲線を大きく、任意温度の組成をその横に
+   COLOUR and TYPE: プラム黒の地、白、ローズ、ダスク、ティール。Times New Roman + MS Pゴシック
+   LAYOUT: 上に条件入力、中央に大きな線図、右に選択温度の結果、下に前提と出典 */
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:#24162b;--ink:#f6eef5;--mute:#b9a8bf;--line:#3d2a45;--c1:#ff8fa3;--c2:#8f7aa8;--c3:#7fd1c7}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Times New Roman","MS PGothic","ＭＳ Ｐゴシック",serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,44px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0 0 6px;font-weight:700;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 20px}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;background:var(--panel);padding:16px;border-radius:12px}
+label{display:block;font-size:14px;color:var(--mute)}
+input,select{width:100%;margin-top:4px;font:16px "Times New Roman","MS PGothic",serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--c1);outline-offset:1px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:20px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tabs button,.btn{font:15px "Times New Roman","MS PGothic",serif;background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.fig{position:relative;min-height:400px;background:var(--panel);border-radius:12px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+aside{background:var(--panel);border-radius:12px;padding:18px}
+.big{font-size:clamp(36px,5vw,52px);line-height:1.05;color:var(--c1);white-space:nowrap}
+.k{color:var(--mute);font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--mute);font-weight:400}
+.notes{color:var(--mute);font-size:14px}
+.notes h2{color:var(--ink);font-size:20px;margin:0 0 8px}
+.notes li{margin-bottom:4px}
+a{color:var(--c3)}
+.warn{color:var(--c1);font-size:14px;min-height:1em}
+.btn.pri{background:var(--c1);color:#1a0f1f;border-color:var(--c1)}
+.btn:disabled{opacity:.5;cursor:default}
+.rechead{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.scroll{overflow-x:auto}
+.notes .nh{color:var(--ink);font-size:16px;margin:16px 0 4px}
+.notes p{margin:4px 0}
+.notes summary{cursor:pointer;min-height:44px;padding:6px 0}
+.notes .eq{color:var(--ink);font-size:15px;padding:6px 12px;border-left:3px solid var(--c1);background:var(--panel);overflow-x:auto;white-space:nowrap}
+#rt td button{background:none;border:0;color:var(--mute);cursor:pointer;font-size:18px;min-height:32px}
+</style>
+</head>
+<body>
+<div class="band">
+<h1>CO<sub>2</sub>メタネーション 平衡計算ツール</h1>
+<p class="sub">CO<sub>2</sub> + 4H<sub>2</sub> ⇄ CH<sub>4</sub> + 2H<sub>2</sub>O（Sabatier）と CO<sub>2</sub> + H<sub>2</sub> ⇄ CO + H<sub>2</sub>O（逆シフト）の同時平衡を解く</p>
+
+<form class="ctrl" id="f">
+<label>温度 下限 [℃]<input id="tmin" type="number" value="150" step="10"></label>
+<label>温度 上限 [℃]<input id="tmax" type="number" value="800" step="10"></label>
+<label>H<sub>2</sub>/CO<sub>2</sub> 比 [–]<input id="r" type="number" value="4" step="0.1" min="0.1"></label>
+<label>不活性ガス/CO<sub>2</sub> 比 [–]<input id="ine" type="number" value="0" step="0.5" min="0"></label>
+<label>圧力 [bar]（カンマ区切り, 最大3つ）<input id="ps" type="text" value="1, 10, 30"></label>
+<label>注目温度 [℃]<input id="tsel" type="number" value="350" step="5"></label>
+</form>
+<p class="warn" id="warn"></p>
+
+<div class="main">
+<div>
+<div class="tabs" id="tabs">
+<button type="button" data-m="X" aria-pressed="true">CO<sub>2</sub>転化率</button>
+<button type="button" data-m="S" aria-pressed="false">CH<sub>4</sub>選択率</button>
+<button type="button" data-m="Y" aria-pressed="false">CH<sub>4</sub>収率</button>
+<button type="button" data-m="CO" aria-pressed="false">CO選択率</button>
+</div>
+<div class="fig"><svg id="s" role="img" aria-label="平衡曲線"></svg></div>
+<div class="legend" id="lg"></div>
+</div>
+<aside>
+<div class="k" id="selhead"></div>
+<div class="big" id="bigv"></div>
+<div class="k">CO<sub>2</sub>転化率（平衡）</div>
+<table><thead><tr><th>指標</th><th id="phd">値</th></tr></thead><tbody id="tb"></tbody></table>
+<table><thead><tr><th>成分</th><th>モル分率 y<sub>i</sub></th></tr></thead><tbody id="tb2"></tbody></table>
+<p style="margin:14px 0 0"><button type="button" class="btn pri" id="add">この条件を記録に追加</button></p>
+</aside>
+</div>
+</div>
+
+<div class="band">
+<div class="rechead">
+<h2 style="margin:0;font-size:22px">記録した条件 <span class="k" id="rcount"></span></h2>
+<div class="acts">
+<button type="button" class="btn pri" id="xlsx">Excel (.xlsx) に書き出す</button>
+<button type="button" class="btn" id="copy">CSVでコピー</button>
+<button type="button" class="btn" id="clr">記録を全消去</button>
+</div>
+</div>
+<p class="k" id="cmsg" aria-live="polite"></p>
+<div class="scroll"><table id="rt"><thead><tr><th>#</th><th>メモ</th><th>T [℃]</th><th>P [bar]</th><th>H₂/CO₂</th><th>不活性/CO₂</th><th>CO₂転化率</th><th>CH₄選択率</th><th>CH₄収率</th><th>CO選択率</th><th>y<sub>CH₄</sub></th><th></th></tr></thead><tbody id="rb"></tbody></table></div>
+<p class="k" id="empty">まだ記録がない。上で条件を入れて「この条件を記録に追加」を押すと、ここに溜まっていく。Excelには「記録」「温度掃引」「計算条件」の3シートで書き出す。</p>
+<label style="max-width:420px;margin-top:10px">記録に付けるメモ（任意）<input id="memo" type="text" placeholder="例：Ni/Al₂O₃ 想定、run 3"></label>
+</div>
+
+<div class="band notes">
+<details><summary><h2 style="display:inline">計算の前提と計算式</h2> <span class="k">クリックで開閉</span></summary>
+<h3 class="nh">① 考える反応（2本の独立反応を連立）</h3>
+<p class="eq">Sabatier：CO<sub>2</sub> + 4H<sub>2</sub> ⇄ CH<sub>4</sub> + 2H<sub>2</sub>O　Δ<sub>r</sub>H°<sub>298</sub> = −165.0 kJ mol<sup>−1</sup></p>
+<p class="eq">逆シフト（RWGS）：CO<sub>2</sub> + H<sub>2</sub> ⇄ CO + H<sub>2</sub>O　Δ<sub>r</sub>H°<sub>298</sub> = +41.2 kJ mol<sup>−1</sup></p>
+<p>CO メタネーション（CO + 3H<sub>2</sub> ⇄ CH<sub>4</sub> + H<sub>2</sub>O）はこの2本の線形結合なので含まれる。</p>
+<h3 class="nh">② 熱力学データ（Shomate式、t = T/1000）</h3>
+<p class="eq">C<sub>p</sub>° = A + Bt + Ct<sup>2</sup> + Dt<sup>3</sup> + E/t<sup>2</sup></p>
+<p class="eq">H°(T) − H°<sub>298</sub> = At + Bt<sup>2</sup>/2 + Ct<sup>3</sup>/3 + Dt<sup>4</sup>/4 − E/t + F − H</p>
+<p class="eq">S°(T) = A ln t + Bt + Ct<sup>2</sup>/2 + Dt<sup>3</sup>/3 − E/(2t<sup>2</sup>) + G</p>
+<p class="eq">Δ<sub>r</sub>G°(T) = Σν<sub>i</sub>[H°<sub>i</sub>(T) − TS°<sub>i</sub>(T)]、 K°(T) = exp[−Δ<sub>r</sub>G°(T)/(RT)]、 R = 8.314 J K<sup>−1</sup> mol<sup>−1</sup></p>
+<p>ν<sub>i</sub>：化学量論係数（生成物を正、反応物を負）。A〜H は NIST Chemistry WebBook の値（H<sub>2</sub>O(g) は 500 K 未満を外挿）。検算：298 K で Sabatier の Δ<sub>r</sub>G° = −113.5 kJ mol<sup>−1</sup>、Δ<sub>r</sub>H° = −165.0 kJ mol<sup>−1</sup>。</p>
+<p>参考（手計算の近似、Δ<sub>r</sub>C<sub>p</sub>一定）：Δ<sub>r</sub>H°(T) = Δ<sub>r</sub>H°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub>(T − 298.15)、Δ<sub>r</sub>S°(T) = Δ<sub>r</sub>S°<sub>298</sub> + Δ<sub>r</sub>C<sub>p</sub> ln(T/298.15)。Δ<sub>r</sub>C<sub>p</sub> = Σν<sub>i</sub>C<sub>p,i</sub> で、C<sub>p</sub>（298〜700 K の代表値, J K<sup>−1</sup> mol<sup>−1</sup>）は CO<sub>2</sub> 44.6、H<sub>2</sub> 29.3、CH<sub>4</sub> 46.3、H<sub>2</sub>O(g) 35.2、CO 29.8。Sabatier：46.3 + 2×35.2 − 44.6 − 4×29.3 = −45.1、逆シフト：29.8 + 35.2 − 44.6 − 29.3 = −8.9。このツールはこの近似を使わず Shomate 式で計算している。</p>
+<h3 class="nh">③ 物質収支（CO<sub>2</sub> 1 mol 基準、H<sub>2</sub>/CO<sub>2</sub> 比 = r、不活性/CO<sub>2</sub> 比 = n<sub>inert</sub>）</h3>
+<p class="eq">n(CO<sub>2</sub>) = 1 − ξ<sub>1</sub> − ξ<sub>2</sub>、 n(H<sub>2</sub>) = r − 4ξ<sub>1</sub> − ξ<sub>2</sub>、 n(CH<sub>4</sub>) = ξ<sub>1</sub>、 n(H<sub>2</sub>O) = 2ξ<sub>1</sub> + ξ<sub>2</sub>、 n(CO) = ξ<sub>2</sub></p>
+<p class="eq">n<sub>total</sub> = 1 + r + n<sub>inert</sub> − 2ξ<sub>1</sub></p>
+<p>ξ<sub>1</sub>：Sabatier の反応進行度、ξ<sub>2</sub>：逆シフトの反応進行度。</p>
+<h3 class="nh">④ 平衡条件（理想気体）</h3>
+<p class="eq">K°<sub>1</sub> = [n(CH<sub>4</sub>)·n(H<sub>2</sub>O)<sup>2</sup>·n<sub>total</sub><sup>2</sup>] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)<sup>4</sup>] × (P/P°)<sup>−2</sup></p>
+<p class="eq">K°<sub>2</sub> = [n(CO)·n(H<sub>2</sub>O)] / [n(CO<sub>2</sub>)·n(H<sub>2</sub>)]（モル数変化なし → 圧力・希釈に依存しない）</p>
+<p>2式を入れ子二分法で連立して ξ<sub>1</sub>、ξ<sub>2</sub> を解く（外側で ξ<sub>1</sub>、内側で ξ<sub>2</sub>）。P° = 1 bar。</p>
+<p class="eq">X(CO<sub>2</sub>) = ξ<sub>1</sub> + ξ<sub>2</sub>、 S(CH<sub>4</sub>) = ξ<sub>1</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 S(CO) = ξ<sub>2</sub>/(ξ<sub>1</sub> + ξ<sub>2</sub>)、 Y(CH<sub>4</sub>) = X × S(CH<sub>4</sub>) = ξ<sub>1</sub>、 y<sub>i</sub> = n<sub>i</sub>/n<sub>total</sub></p>
+<h3 class="nh">⑤ 前提・限界</h3>
+<p><b>1. 理想気体・気相のみ</b></p>
+<p class="eq">p<sub>i</sub> = y<sub>i</sub>P、 フガシティー係数 φ<sub>i</sub> = 1</p>
+<p>常圧付近なら妥当。30 bar など高圧では φ<sub>i</sub> ≠ 1 の影響が出始める。</p>
+<p><b>2. 炭素析出は考慮していない</b></p>
+<p class="eq">Boudouard反応：2CO ⇄ C(s) + CO<sub>2</sub>　Δ<sub>r</sub>H°<sub>298</sub> = −172.5 kJ mol<sup>−1</sup>、 K°<sub>3</sub> = (p<sub>CO<sub>2</sub></sub>/P°) / (p<sub>CO</sub>/P°)<sup>2</sup></p>
+<p class="eq">メタン分解：CH<sub>4</sub> ⇄ C(s) + 2H<sub>2</sub>　Δ<sub>r</sub>H°<sub>298</sub> = +74.8 kJ mol<sup>−1</sup>、 K°<sub>4</sub> = (p<sub>H<sub>2</sub></sub>/P°)<sup>2</sup> / (p<sub>CH<sub>4</sub></sub>/P°)</p>
+<p>判定：求めた平衡組成から反応商 Q（K° と同じ形）を計算し、Q &lt; K° なら炭素析出側に進む。H<sub>2</sub>/CO<sub>2</sub> = 4 では CO 分圧が非常に小さいのでほぼ無視できるが、H<sub>2</sub>/CO<sub>2</sub> 比が低い・高温の条件では炭素析出が起こり得る。</p>
+<p><b>3. 不活性ガス（N<sub>2</sub>、Ar など）による希釈</b></p>
+<p class="eq">n<sub>total</sub> = 1 + r + n<sub>inert</sub> − 2ξ<sub>1</sub>（④の K°<sub>1</sub> 式に入る）</p>
+<p>n<sub>total</sub> が増えると K°<sub>1</sub> を満たす ξ<sub>1</sub> が小さくなる → 希釈は Sabatier の平衡に不利（圧力を下げるのと同じ向き）。K°<sub>2</sub> は n<sub>total</sub> を含まないので直接の影響はない。</p>
+<p><b>4. 計算例</b>：1 bar、H<sub>2</sub>/CO<sub>2</sub> = 4、不活性なし、400 ℃ で X(CO<sub>2</sub>) = 85.3 %、S(CH<sub>4</sub>) = 99.5 %（上のグラフで確認できる）。</p>
+<p>出典：<a href="https://webbook.nist.gov/chemistry/">NIST Chemistry WebBook, SRD 69</a>（CO<sub>2</sub>, CH<sub>4</sub>, H<sub>2</sub>O, H<sub>2</sub>, CO の気相 Shomate パラメータ、生成エンタルピー：CO<sub>2</sub> −393.5、CO −110.5、CH<sub>4</sub> −74.8 kJ mol<sup>−1</sup>）。平衡転化率の傾向は Gao et al., RSC Adv. 2012, 2, 2358 と同様。</p>
+</details>
+</div>
+
+<script>
+{
+const R=8.314462618e-3;
+const SH={
+CO2:[[1200,24.99735,55.18696,-33.69137,7.948387,-0.136638,-403.6075,228.2431,-393.5224],[6000,58.16639,2.720074,-0.492289,0.038844,-6.447293,-425.9186,263.6125,-393.5224]],
+CH4:[[1300,-0.703029,108.4773,-42.52157,5.862788,0.678565,-76.84376,158.7163,-74.8731],[6000,85.81217,11.26467,-2.114146,0.13819,-26.42221,-153.5327,224.4143,-74.8731]],
+H2O:[[1700,30.092,6.832514,6.793435,-2.53448,0.082139,-250.881,223.3967,-241.8264]],
+H2:[[1000,33.066178,-11.363417,11.432816,-2.772874,-0.158558,-9.980797,172.707974,0],[2500,18.563083,12.257357,-2.859786,0.268238,1.97799,-1.147438,156.288133,0]],
+CO:[[1300,25.56759,6.09613,4.054656,-2.671301,0.131021,-118.0089,227.3665,-110.5271]]};
+function gh(sp,T){const L=SH[sp];let p=L[L.length-1];for(const q of L){if(T<=q[0]){p=q;break}}
+const[,A,B,C,D,E,F,G,H]=p,t=T/1000;const dH=A*t+B*t*t/2+C*t**3/3+D*t**4/4-E/t+F-H;
+const s=A*Math.log(t)+B*t+C*t*t/2+D*t**3/3-E/(2*t*t)+G;const Hf=L[0][8]+dH;return[Hf-T*s/1000,Hf]}
+function thermo(T){const a=x=>gh(x,T);
+const G1=a('CH4')[0]+2*a('H2O')[0]-a('CO2')[0]-4*a('H2')[0],G2=a('CO')[0]+a('H2O')[0]-a('CO2')[0]-a('H2')[0];
+const H1=a('CH4')[1]+2*a('H2O')[1]-a('CO2')[1]-4*a('H2')[1],H2=a('CO')[1]+a('H2O')[1]-a('CO2')[1]-a('H2')[1];
+return{G1,G2,H1,H2,l1:-G1/(R*T),l2:-G2/(R*T)}}
+function solve(T,P,r,ine){const th=thermo(T),e=1e-14;
+const inner=x1=>{let lo=0,hi=Math.min(1-x1,r-4*x1);for(let i=0;i<80;i++){const x2=(lo+hi)/2;
+const f=Math.log((x2+e)*(2*x1+x2)/((1-x1-x2+e)*(r-4*x1-x2+e)))-th.l2;f>0?hi=x2:lo=x2}return(lo+hi)/2};
+let lo=0,hi=Math.min(1,r/4),x2=0;
+for(let i=0;i<80;i++){const x1=(lo+hi)/2;x2=inner(x1);const N=1+r+ine-2*x1;
+const f=Math.log((x1+e)*(2*x1+x2)**2*N*N/((1-x1-x2+e)*(r-4*x1-x2+e)**4*P*P))-th.l1;f>0?hi=x1:lo=x1}
+const x1=(lo+hi)/2;x2=inner(x1);const N=1+r+ine-2*x1,X=x1+x2;
+const n={CO2:1-x1-x2,H2:r-4*x1-x2,CH4:x1,H2O:2*x1+x2,CO:x2,'不活性':ine};
+const y={};for(const k in n)y[k]=Math.max(n[k],0)/N;
+return{X,S:X>1e-9?x1/X:1,CO:X>1e-9?x2/X:0,Y:x1,y,th}}
+
+const $=id=>document.getElementById(id),cols=['var(--c1)','var(--c2)','var(--c3)'];
+const fmt=(v,d=1)=>(v*100).toFixed(d)+' %';
+let mode='X',data=[],st={};
+const lab={X:'CO₂転化率',S:'CH₄選択率',Y:'CH₄収率',CO:'CO選択率'};
+function read(){const tmin=+$('tmin').value,tmax=+$('tmax').value,r=+$('r').value,ine=Math.max(0,+$('ine').value||0);
+const ps=$('ps').value.split(/[,、\s]+/).map(Number).filter(v=>v>0).slice(0,3);
+let w='';if(!(tmax>tmin))w='温度の上限は下限より大きくして。';else if(tmin<25)w='25 ℃ 未満は Shomate 式の適用範囲外なので 25 ℃ 以上にして。';
+else if(!(r>0))w='H₂/CO₂ 比は正の値にして。';else if(!ps.length)w='圧力を1つ以上入れて（例：1, 10）。';
+$('warn').textContent=w;if(w)return null;return{tmin,tmax,r,ine,ps,tsel:+$('tsel').value}}
+function compute(){const c=read();if(!c)return;st=c;data=c.ps.map(P=>{const pts=[];
+for(let i=0;i<=130;i++){const Tc=c.tmin+(c.tmax-c.tmin)*i/130;pts.push({Tc,...solve(Tc+273.15,P,c.r,c.ine)})}return{P,pts}});
+$('lg').innerHTML=data.map((d,i)=>`<span><i style="background:${cols[i]}"></i>${d.P} bar</span>`).join('');
+draw();side()}
+const s=$('s');
+function draw(){if(!data.length)return;const W=s.clientWidth,H=s.clientHeight,sm=W<520;
+const m={l:sm?40:56,r:16,t:18,b:sm?38:46},iw=W-m.l-m.r,ih=H-m.t-m.b;
+const xs=T=>m.l+(T-st.tmin)/(st.tmax-st.tmin)*iw,ys=v=>m.t+(1-v)*ih;
+let g='';for(let v=0;v<=1.0001;v+=0.2)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${ys(v)+4}" fill="var(--mute)" font-size="13" text-anchor="end">${Math.round(v*100)}</text>`;
+const step=niceStep(st.tmax-st.tmin,sm?4:8);for(let T=Math.ceil(st.tmin/step)*step;T<=st.tmax;T+=step)
+g+=`<line x1="${xs(T)}" x2="${xs(T)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${xs(T)}" y="${H-m.b+18}" fill="var(--mute)" font-size="13" text-anchor="middle">${T}</text>`;
+g+=`<text x="${m.l+iw/2}" y="${H-6}" fill="var(--mute)" font-size="13" text-anchor="middle">温度 [℃]</text>`;
+g+=`<text x="${m.l+4}" y="${m.t+14}" fill="var(--ink)" font-size="14">${lab[mode]} [%]</text>`;
+data.forEach((d,i)=>{g+=`<path d="${d.pts.map((p,j)=>(j?'L':'M')+xs(p.Tc).toFixed(1)+' '+ys(p[mode]).toFixed(1)).join('')}" fill="none" stroke="${cols[i]}" stroke-width="2.5"/>`});
+const ts=st.tsel;if(ts>=st.tmin&&ts<=st.tmax){g+=`<line x1="${xs(ts)}" x2="${xs(ts)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--ink)" stroke-opacity=".6"/>`;
+data.forEach((d,i)=>{const v=solve(ts+273.15,d.P,st.r,st.ine)[mode];g+=`<circle cx="${xs(ts)}" cy="${ys(v)}" r="5" fill="${cols[i]}" stroke="var(--bg)" stroke-width="2"/>`})}
+s.innerHTML=g;s.onclick=ev=>{const b=s.getBoundingClientRect(),T=st.tmin+(ev.clientX-b.left-m.l)/iw*(st.tmax-st.tmin);
+if(T>=st.tmin&&T<=st.tmax){$('tsel').value=Math.round(T);st.tsel=Math.round(T);draw();side()}}}
+function niceStep(span,n){const raw=span/n,p=10**Math.floor(Math.log10(raw));return[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=raw)}
+function side(){const T=st.tsel,P=st.ps[0],res=solve(T+273.15,P,st.r,st.ine),th=res.th;
+$('selhead').textContent=`${T} ℃, ${P} bar, H₂/CO₂ = ${st.r}（先頭の圧力）`;$('bigv').textContent=fmt(res.X);
+$('phd').textContent=`${P} bar`;
+const rows=[['CH₄選択率',fmt(res.S)],['CH₄収率',fmt(res.Y)],['CO選択率',fmt(res.CO,2)],
+['ΔᵣG° Sabatier',th.G1.toFixed(1)+' kJ/mol'],['ΔᵣH° Sabatier',th.H1.toFixed(1)+' kJ/mol'],['ΔᵣG° 逆シフト',th.G2.toFixed(1)+' kJ/mol'],
+['log₁₀K Sabatier',(th.l1/Math.LN10).toFixed(2)],['log₁₀K 逆シフト',(th.l2/Math.LN10).toFixed(2)]];
+$('tb').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+const nm={CO2:'CO₂',H2:'H₂',CH4:'CH₄',H2O:'H₂O',CO:'CO','不活性':'不活性'};
+$('tb2').innerHTML=Object.entries(res.y).filter(([k,v])=>k!=='不活性'||st.ine>0).map(([k,v])=>`<tr><td>${nm[k]}</td><td>${v.toFixed(4)}</td></tr>`).join('')}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;mode=b.dataset.m;
+for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);draw()});
+$('f').addEventListener('input',()=>{clearTimeout(window._t);window._t=setTimeout(compute,150)});
+$('f').addEventListener('submit',e=>e.preventDefault());
+/* ---- 記録 ---- */
+let rec=[];try{rec=JSON.parse(localStorage.getItem('meth_rec')||'[]')}catch(e){rec=[]}
+const saveRec=()=>{try{localStorage.setItem('meth_rec',JSON.stringify(rec))}catch(e){}};
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderRec(){$('rcount').textContent=rec.length?`（${rec.length}件）`:'';$('empty').style.display=rec.length?'none':'';
+$('rt').style.display=rec.length?'':'none';
+$('rb').innerHTML=rec.map((q,i)=>`<tr><td>${i+1}</td><td style="text-align:left">${esc(q.memo)}</td><td>${q.T}</td><td>${q.P}</td><td>${q.r}</td><td>${q.ine}</td><td>${fmt(q.X)}</td><td>${fmt(q.S)}</td><td>${fmt(q.Y)}</td><td>${fmt(q.CO,2)}</td><td>${q.y.CH4.toFixed(4)}</td><td><button type="button" data-i="${i}" aria-label="${i+1}行目を削除">×</button></td></tr>`).join('')}
+$('add').addEventListener('click',()=>{if(!read())return;const memo=$('memo').value.trim();
+for(const P of st.ps){const r=solve(st.tsel+273.15,P,st.r,st.ine);rec.push({memo,T:st.tsel,P,r:st.r,ine:st.ine,X:r.X,S:r.S,Y:r.Y,CO:r.CO,y:r.y,G1:r.th.G1,G2:r.th.G2,H1:r.th.H1})}
+saveRec();renderRec();$('cmsg').textContent=`${st.tsel} ℃ の結果を圧力${st.ps.length}条件ぶん追加した`});
+$('rb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;rec.splice(+b.dataset.i,1);saveRec();renderRec()});
+let armed=false;$('clr').addEventListener('click',()=>{if(!rec.length)return;if(!armed){armed=true;$('clr').textContent='本当に消す？もう一度押す';setTimeout(()=>{armed=false;$('clr').textContent='記録を全消去'},3000);return}
+armed=false;$('clr').textContent='記録を全消去';rec=[];saveRec();renderRec();$('cmsg').textContent='記録を消去した'});
+
+/* ---- CSV ---- */
+$('copy').addEventListener('click',async()=>{let csv='P_bar,T_C,X_CO2,S_CH4,Y_CH4,S_CO,y_CO2,y_H2,y_CH4,y_H2O,y_CO\n';
+for(const d of data)for(const p of d.pts)csv+=[d.P,p.Tc.toFixed(1),p.X,p.S,p.Y,p.CO,p.y.CO2,p.y.H2,p.y.CH4,p.y.H2O,p.y.CO].map(v=>+v.toPrecision(6)).join(',')+'\n';
+try{await navigator.clipboard.writeText(csv);$('cmsg').textContent='温度掃引の結果をコピーした（Excelに貼り付け可）'}catch(e){$('cmsg').textContent='コピーできなかった'}});
+
+/* ---- Excel ---- */
+const JP={name:'MS PGothic',size:11},EN={name:'Times New Roman',size:11};
+function loadExcelJS(){return window.ExcelJS?Promise.resolve():new Promise((ok,ng)=>{const sc=document.createElement('script');
+sc.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';sc.onload=ok;sc.onerror=ng;document.head.appendChild(sc)})}
+function sheet(wb,name,head,rows,fmts){const ws=wb.addWorksheet(name);ws.addRow(head);
+ws.getRow(1).eachCell(c=>{c.font={...JP,bold:true};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2E6F0'}};c.border={bottom:{style:'thin'}};c.alignment={horizontal:'center'}});
+for(const r of rows){const row=ws.addRow(r);row.eachCell((c,j)=>{c.font=typeof c.value==='number'?EN:JP;if(fmts[j-1])c.numFmt=fmts[j-1]})}
+ws.columns.forEach((c,j)=>{c.width=Math.max(10,String(head[j]).length*2+2)});ws.views=[{state:'frozen',ySplit:1}];return ws}
+let dl=null;
+$('xlsx').addEventListener('click',async()=>{const b=$('xlsx');b.disabled=true;$('cmsg').textContent='Excelファイルを作成中…';
+try{await loadExcelJS();const wb=new ExcelJS.Workbook();wb.creator='メタネーション平衡計算';
+const pc='0.0%',p2='0.00%',y4='0.0000';
+sheet(wb,'記録',['#','メモ','温度 [℃]','圧力 [bar]','H₂/CO₂','不活性/CO₂','CO₂転化率','CH₄選択率','CH₄収率','CO選択率','y(CO₂)','y(H₂)','y(CH₄)','y(H₂O)','y(CO)','ΔrG° Sabatier [kJ/mol]','ΔrH° Sabatier [kJ/mol]','ΔrG° 逆シフト [kJ/mol]'],
+rec.map((q,i)=>[i+1,q.memo,q.T,q.P,q.r,q.ine,q.X,q.S,q.Y,q.CO,q.y.CO2,q.y.H2,q.y.CH4,q.y.H2O,q.y.CO,+q.G1.toFixed(2),+q.H1.toFixed(2),+q.G2.toFixed(2)]),
+[0,0,0,0,0,0,pc,pc,pc,p2,y4,y4,y4,y4,y4,'0.00','0.00','0.00']);
+const sw=[];for(const d of data)for(const p of d.pts)sw.push([d.P,+p.Tc.toFixed(1),p.X,p.S,p.Y,p.CO,p.y.CO2,p.y.H2,p.y.CH4,p.y.H2O,p.y.CO]);
+sheet(wb,'温度掃引',['圧力 [bar]','温度 [℃]','CO₂転化率','CH₄選択率','CH₄収率','CO選択率','y(CO₂)','y(H₂)','y(CH₄)','y(H₂O)','y(CO)'],sw,['0','0.0',pc,pc,pc,p2,y4,y4,y4,y4,y4]);
+sheet(wb,'計算条件',['項目','値'],[['温度範囲 [℃]',`${st.tmin} – ${st.tmax}`],['H₂/CO₂ 比',st.r],['不活性/CO₂ 比',st.ine],['圧力 [bar]',st.ps.join(', ')],
+['反応','CO₂ + 4H₂ ⇄ CH₄ + 2H₂O / CO₂ + H₂ ⇄ CO + H₂O'],['前提','理想気体・気相のみ・炭素析出なし'],['熱力学データ','NIST Chemistry WebBook, Shomate式'],['作成日時',new Date().toLocaleString('ja-JP')]],[]).getColumn(2).width=50;
+const buf=await wb.xlsx.writeBuffer();const d=new Date(),z=n=>String(n).padStart(2,'0');
+const fn=`methanation_${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}.xlsx`;
+if(dl){await dl.save({filename:fn,data:new Blob([buf])});$('cmsg').textContent=`${fn} を保存した`}else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=fn;document.body.appendChild(a);a.click();a.remove();$('cmsg').textContent=`${fn} のダウンロードを開始した`}}
+catch(e){const c=e&&e.code;$('cmsg').textContent=c==='declined'?'保存をキャンセルした':c==='rate_limited'?'少し待ってからもう一度押して':c==='host_unavailable'?'このアプリでは保存できない。ブラウザかPCで開いて':
+c?'この画面ではファイル保存が使えない。「CSVでコピー」を使って':'Excel作成に失敗した（ライブラリを読み込めなかった可能性）'}
+finally{b.disabled=false}});
+(async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}})();
+
+renderRec();
+const ro=new ResizeObserver(draw);ro.observe(s);compute();
+}
+</script>
+</body>
+</html>
